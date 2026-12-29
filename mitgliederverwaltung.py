@@ -19,6 +19,7 @@ from logic.template import write_member_template
 from store.changes import add_member, update_member
 from store.transaction import save
 from model.members import Members
+from ui.files_panel import preview
 from ui.main_window import MainWindow
 from ui.theme import apply_theme
 
@@ -49,6 +50,9 @@ def smoke_test(window, path):
         template = os.path.join(folder, "Vorlage.xlsx")
         write_member_template(template, window.config)
         if os.path.getsize(target) == 0 or not Members(template).standard:
+            return False
+        picture = os.path.join(folder, "Antrag.jpg")   # scans of applications are shown in the app
+        if not window.grab().save(picture) or preview(picture) is None:
             return False
         # the import assistant without its dialogs: the list itself becomes a new standard file
         source = read_source(path)

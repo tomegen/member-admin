@@ -725,5 +725,106 @@ class ImportUiTest(unittest.TestCase):
         self.assertIn("konnte nicht gelesen werden", self.messages[0])
 
 
+class OptionalFieldsUiTest(StandardFileBase):
+
+    def switch_on(self):
+        from ui.club_settings_dialog import ClubSettingsDialog
+
+        def fill(dialog):
+            for check in dialog.group_checks.values():
+                check.setChecked(True)
+            dialog.accept()
+            return dialog.result()
+        with mock.patch.object(ClubSettingsDialog, "exec", fill):
+            self.window.open_settings()
+
+    def filters(self):
+        box = self.window.members_page.status_box
+        return [box.itemText(index) for index in range(box.count())]
+
+    def test_fields_and_filters_follow_the_settings(self):
+        from ui.member_dialog import MemberDialog
+        settings = self.window.members.settings
+        self.assertNotIn("honorary", MemberDialog(settings, parent=self.window).widgets)
+        self.assertNotIn("Ehrenmitglieder", self.filters())
+        self.switch_on()
+        self.assertEqual(self.errors, [])
+        self.assertIn("Ehrenmitglieder", self.filters())
+        member = self.window.members.members[0]
+
+        def fill(dialog):
+            dialog.widgets["honorary"].setChecked(True)
+            dialog.widgets["war_service"].setPlainText("Funker, Italien")
+            dialog.accept()
+            return dialog.result()
+        with mock.patch.object(MemberDialog, "exec", fill):
+            self.assertTrue(self.window.actions.edit_member(member))
+        member = self.window.members.members[0]
+        self.assertEqual((member.honorary, member.war_service), ("ja", "Funker, Italien"))
+        page = self.window.members_page
+        page.status_box.setCurrentText("Ehrenmitglieder")
+        self.assertEqual([m.nr for m in page.shown_members()], [1])
+        page.set_members(self.window.members)                                # stays chosen after reading again
+        self.assertEqual(page.status_box.currentText(), "Ehrenmitglieder")
+
+    def test_an_error_in_the_functions_opens_their_tab(self):
+        from ui.member_dialog import MemberDialog
+        self.switch_on()
+        dialog = MemberDialog(self.window.members.settings, self.window.members.members[0], parent=self.window)
+        dialog.add_function_row("", None, None, "")
+        dialog.accept()
+        self.assertEqual(dialog.tabs.tabText(dialog.tabs.currentIndex()), "Funktionen")
+
+    def test_files_of_a_member(self):
+        from PySide6.QtGui import QPixmap
+        from ui.member_dialog import MemberDialog
+        member = self.window.members.members[0]
+        scan, note = os.path.join(self.tmp.name, "scan.png"), os.path.join(self.tmp.name, "notiz.txt")
+        picture = QPixmap(1000, 1400)
+        picture.fill(Qt.GlobalColor.white)
+        picture.save(scan)
+        open(note, "w").close()
+        dialog = MemberDialog(self.window.members.settings, member, parent=self.window, list_path=self.path)
+        self.assertEqual(dialog.tabs.tabText(dialog.tabs.count() - 1), "Anträge")
+        panel = dialog.files
+        panel.add([scan])
+        self.assertEqual(dialog.tabs.tabText(dialog.tabs.count() - 1), "Anträge (1)")
+        self.assertEqual(panel.picture.pixmap().height(), 420)               # scaled, whole page visible
+        panel.add([note])
+        self.assertIn("Keine Vorschau", panel.picture.text())
+        opened, trashed = [], []
+        panel.show_in_system, panel.ask = opened.append, lambda text: True
+        panel.move_to_trash = lambda path: trashed.append(path) or not os.remove(path)
+        panel.open_file()
+        panel.remove()
+        self.assertEqual([os.path.basename(path) for path in opened + trashed], ["notiz.txt", "notiz.txt"])
+        self.assertEqual(panel.count(), 1)
+        self.assertEqual(dialog.changed_values(), {})
+        self.assertIsNone(MemberDialog(self.window.members.settings, parent=self.window).files)  # a new member has no nr yet
+
+    def test_deleting_a_member_for_good_removes_its_files(self):
+        from store.files import add_files, member_folders
+        note = os.path.join(self.tmp.name, "notiz.txt")
+        open(note, "w").close()
+        for member in self.window.members.members:
+            add_files(self.path, member, [note])
+        trashed = []
+        self.window.ask = lambda title, text: True
+        self.window.actions.move_to_trash = lambda path: not trashed.append(path)
+        self.assertTrue(self.window.actions.delete_member(self.window.members.members[0]))
+        self.assertEqual(trashed, member_folders(self.path, 1))
+
+    def test_comparing_ignores_optional_fields_the_club_does_not_use(self):
+        path = os.path.join(self.tmp.name, "andere.csv")
+        with open(path, "w", encoding="utf-8") as file:
+            file.write("Name;Vorname;Dienstgrad\nMuster;Max;Gefreiter\n")
+        for expected in ("", "service_rank"):
+            wizard = ImportWizard(path, self.config, "A", merge_target=self.window.members)
+            wizard.restart()
+            wizard.source_page.validatePage()
+            self.assertEqual(wizard.targets[2], expected)
+            self.switch_on()
+
+
 if __name__ == "__main__":
     unittest.main()

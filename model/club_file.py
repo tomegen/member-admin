@@ -121,11 +121,20 @@ def choice(value, allowed):
     return starting[0] if len(starting) == 1 else ""
 
 
+# "ja", "x" or "seit 2010" mean yes; empty and "nein" mean no
+def is_yes(value):
+    return to_text(value).casefold() not in ("", "nein", "n", "0", "no", "false", "falsch", "-", "–")
+
+
 def whole_number(value):
     if isinstance(value, numbers.Real) and float(value).is_integer() and value > 0:
         return int(value)
     text = to_text(value)
     return int(text) if text.isdigit() and int(text) > 0 else None
+
+
+def optional_value(column, value):
+    return ("ja" if is_yes(value) else "") if column.kind == "yes" else to_text(value)
 
 
 # reads the sheet "Mitglieder": ([(excel row, Member)], [Issue], {nr: {field: cell key}});
@@ -165,7 +174,9 @@ def read_members(book, today):
                         department=to_text(values.get("department")),
                         fee_class=to_text(values.get("fee_class")),
                         email=to_text(values.get("email")),
-                        note=to_text(values.get("note")))
+                        note=to_text(values.get("note")),
+                        extra={column.field: optional_value(column, values.get(column.field))
+                               for column in schema.MEMBER_COLUMNS if column.group})
         issues += row_issues(row, member, values, numbers_seen, today)
         rows.append((row, member))
         if member.nr is not None and numbers_seen.get(member.nr) == row:

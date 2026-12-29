@@ -2,7 +2,9 @@ import os
 
 import pandas as pd
 
-from model.schema import ACTIVE, PASSIVE
+from model.schema import ACTIVE, MEMBER_COLUMNS, PASSIVE
+
+OPTIONAL = [column.field for column in MEMBER_COLUMNS if column.group]
 
 
 def format_date(date):
@@ -11,10 +13,11 @@ def format_date(date):
 
 class Member:
 
-    # status is aktiv, passiv, ausgetreten or "" (unknown, not counted); nr is None while it is not assigned
+    # status is aktiv, passiv, ausgetreten or "" (unknown, not counted); nr is None while it is not assigned;
+    # extra: values of the optional columns ({field: text}), each becomes an attribute like the others
     def __init__(self, last_name, first_name, street="", plz="", ort="", birthday=pd.NaT, phone_number="",
                  mobile_phone="", member_since=pd.NaT, iban="", reference="", status=ACTIVE, nr=None, gender="",
-                 exit_date=pd.NaT, exit_reason="", department="", fee_class="", email="", note=""):
+                 exit_date=pd.NaT, exit_reason="", department="", fee_class="", email="", note="", extra=None):
         self.last_name = last_name
         self.first_name = first_name
         self.street = street
@@ -35,6 +38,8 @@ class Member:
         self.fee_class = fee_class
         self.email = email
         self.note = note
+        for field in OPTIONAL:
+            setattr(self, field, (extra or {}).get(field, ""))
 
     # active and passive members count, former members and an unknown status do not
     @property

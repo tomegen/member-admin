@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDia
                                QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QPushButton, QSpinBox,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWizard, QWizardPage)
 
-from importer.mapping import (COLUMNS, MAY_STAY_EMPTY, NAME_BOTH, TARGETS, Table, convert, distinct_values,
+from importer.mapping import (COLUMNS, IGNORE, MAY_STAY_EMPTY, NAME_BOTH, TARGETS, Table, convert, distinct_values,
                               guess_header_row, suggest_columns, suggest_value)
 from importer.reader import DELIMITER_NAMES, ENCODINGS, read_source
 from importer.writer import write_standard_file
@@ -58,6 +58,9 @@ class ImportWizard(QWizard):
                              (QWizard.WizardButton.FinishButton, "Importieren"),
                              (QWizard.WizardButton.CancelButton, "Abbrechen")):
             self.setButtonText(button, text)
+        # an open file takes only the optional fields its club uses; a new file switches on what the list has
+        used = COLUMNS if merge_target is None else {column.field for column in merge_target.settings.columns()}
+        self.possible_targets = [(target, label) for target, label in TARGETS if target not in COLUMNS or target in used]
         self.path, self.config, self.editor = path, config, editor
         self.source = read_source(path)   # SourceError goes to the caller
         self.header_row = guess_header_row(self.source.rows, config)
@@ -176,7 +179,9 @@ class SourcePage(QWizardPage):
             return False
         self.error.clear()
         if wizard.table is None or wizard.table.headings != table.headings or wizard.table.rows != table.rows:
-            wizard.targets = suggest_columns(table, wizard.config)
+            possible = dict(wizard.possible_targets)
+            wizard.targets = [target if target in possible else IGNORE
+                              for target in suggest_columns(table, wizard.config)]
             wizard.value_maps, wizard.rows = {}, []
         wizard.table = table
         return True
@@ -212,7 +217,7 @@ class ColumnsPage(QWizardPage):
             self.table.setItem(row, 0, QTableWidgetItem(heading))
             self.table.setItem(row, 1, QTableWidgetItem(", ".join(wizard.table.examples(row))))
             box = QComboBox()
-            for target, label in TARGETS:
+            for target, label in wizard.possible_targets:
                 box.addItem(label + (" *" if target in COLUMNS and COLUMNS[target].mandatory else ""), target)
             box.setCurrentIndex(box.findData(wizard.targets[row]))
             box.currentIndexChanged.connect(self.update_note)

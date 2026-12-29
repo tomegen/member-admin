@@ -11,6 +11,8 @@ ALL_DEPARTMENTS = "alle Abteilungen"
 STATUS_FILTERS = {"Mitglieder (aktiv und passiv)": (schema.ACTIVE, schema.PASSIVE),
                   "aktiv": (schema.ACTIVE,), "passiv": (schema.PASSIVE,), "ausgetreten": (schema.LEFT,),
                   "alle Einträge": None}
+# optional fields as filter: label -> attribute of Member (only current members), if the club uses them
+FIELD_FILTERS = {"Ehrenmitglieder": "honorary", "Fördermitglieder": "supporting"}
 
 
 # table item that sorts by a key and not by its text (numbers, dates, empty values last)
@@ -124,6 +126,14 @@ class MembersPage(QWidget):
         self.department_box.setCurrentText(selected if selected in departments else ALL_DEPARTMENTS)
         self.department_box.setVisible(bool(departments))
         self.department_box.blockSignals(False)
+        used = {column.field for column in members.settings.columns()}
+        labels = list(STATUS_FILTERS) + [label for label, field in FIELD_FILTERS.items() if field in used]
+        chosen = self.status_box.currentText()
+        self.status_box.blockSignals(True)
+        self.status_box.clear()
+        self.status_box.addItems(labels)
+        self.status_box.setCurrentText(chosen if chosen in labels else labels[0])
+        self.status_box.blockSignals(False)
         self.numbers_button.setVisible(any(m.nr is None for m in members.members))
         due = len(members.deletion_due())
         self.due_button.setText("Löschfrist: " + str(due) + " löschen …")
@@ -137,12 +147,15 @@ class MembersPage(QWidget):
     def shown_members(self):
         if self.members is None:
             return []
-        statuses = STATUS_FILTERS[self.status_box.currentText()]
+        statuses = STATUS_FILTERS.get(self.status_box.currentText(), (schema.ACTIVE, schema.PASSIVE))
+        field = FIELD_FILTERS.get(self.status_box.currentText())
         department = self.department_box.currentText()
         words = self.search_edit.text().casefold().split()
         found = []
         for member in self.members.members:
             if statuses is not None and member.status not in statuses:
+                continue
+            if field is not None and not getattr(member, field):
                 continue
             if department not in ("", ALL_DEPARTMENTS) and member.department != department:
                 continue

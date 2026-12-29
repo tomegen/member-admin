@@ -2,7 +2,7 @@ import datetime
 import getpass
 import os
 
-from PySide6.QtCore import QSettings, QStandardPaths
+from PySide6.QtCore import QFile, QSettings, QStandardPaths
 from PySide6.QtWidgets import QFileDialog
 
 from importer.mapping import given_fields
@@ -14,6 +14,7 @@ from store.changes import (add_member, assign_numbers, combine, delete_members, 
                            update_member)
 from store.conflict_copies import conflict_copies, move_to_backups
 from store.errors import Conflict, Duplicate
+from store.files import member_folders
 from ui.conflict_dialog import ConflictDialog
 from ui.delete_dialog import DeleteDialog
 from ui.import_wizard import ImportWizard
@@ -49,7 +50,8 @@ class MemberActions:
         if base is None:
             return False
         functions_base = [function_key(function) for function in self.members.functions_of(member.nr)]
-        dialog = MemberDialog(self.members.settings, member, self.members.functions_of(member.nr), self.window)
+        dialog = MemberDialog(self.members.settings, member, self.members.functions_of(member.nr), self.window,
+                              list_path=self.window.filename)
         if not dialog.exec():
             return False
         values = dialog.changed_values()
@@ -87,10 +89,25 @@ class MemberActions:
             return False
         dialog = DeleteDialog(due, "Diese ausgetretenen Mitglieder sind länger als " +
                               str(self.members.settings.delete_after) + " Jahre ausgetreten (Löschfrist des Vereins, "
-                              "Blatt „Einstellungen“). Angehakte Einträge werden endgültig gelöscht.", self.window)
+                              "Blatt „Einstellungen“). Angehakte Einträge werden endgültig gelöscht, ihre Anträge und "
+                              "Dateien kommen in den Papierkorb.", self.window)
         if not dialog.exec() or not dialog.chosen():
             return False
-        return self.window.save_change(delete_members([(m.nr, m.full_name()) for m in dialog.chosen()]))
+        return self.delete_for_good(dialog.chosen())
+
+    # the entries, then the files of these people (the nr of a deleted member is never given again)
+    def delete_for_good(self, people):
+        if not self.window.save_change(delete_members([(member.nr, member.full_name()) for member in people])):
+            return False
+        left = [folder for member in people for folder in member_folders(self.window.filename, member.nr)
+                if not self.move_to_trash(folder)]
+        if left:
+            self.window.show_error("Dateien nicht gelöscht", "Die Einträge sind gelöscht, diese Ordner aber nicht. "
+                                   "Bitte von Hand löschen:\n\n" + "\n".join(left))
+        return True
+
+    def move_to_trash(self, path):
+        return QFile.moveToTrash(path)
 
     # one entry for good, e.g. entered by mistake (leaving is "Austritt erfassen")
     def delete_member(self, member):
@@ -100,10 +117,11 @@ class MemberActions:
             "\n\nAchtung: " + member.full_name() + " ist kein ausgetretenes Mitglied. Wer austritt, sollte mit "
             "„Austritt erfassen“ in der Liste bleiben (Statistik, Ehrungen). Löschen nur, wenn der Eintrag falsch ist.")
         if not self.window.ask("Endgültig löschen", member.full_name() + " (Nr " + str(member.nr) + ") wird endgültig "
-                               "aus der Mitgliederliste gelöscht, mit allen Funktionen. Im Änderungsprotokoll bleibt "
+                               "aus der Mitgliederliste gelöscht, mit allen Funktionen; Anträge und Dateien "
+                               "kommen in den Papierkorb. Im Änderungsprotokoll bleibt "
                                "nur „Nr " + str(member.nr) + " gelöscht“." + warning + "\n\nWirklich löschen?"):
             return False
-        return self.window.save_change(delete_members([(member.nr, member.full_name())]))
+        return self.delete_for_good([member])
 
     # comparing needs a number for everybody in the file
     def numbers_ready(self):
@@ -171,7 +189,11 @@ class MemberActions:
             except MemberListError as error:
                 self.window.show_error("Konfliktkopie konnte nicht gelesen werden", str(error))
                 return False
-            incoming = [(dict(member_values(m), nr=m.nr), set(member_values(m))) for m in other.members]
+            used = {column.field for column in self.members.settings.columns()}
+            incoming = []
+            for m in other.members:
+                values = {field: value for field, value in member_values(m).items() if field in used}
+                incoming.append((dict(values, nr=m.nr), set(values)))
             items, _ = compare(incoming, self.members.members, by_number=True)
             if not self.save_merge(items, [], "Konfliktkopie vergleichen",
                                    "Unterschiede zwischen der Kopie „" + name + "“ und der Mitgliederliste. "

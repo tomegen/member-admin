@@ -4,18 +4,22 @@ import pandas as pd
 from PySide6.QtCore import QDate, QEvent
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QTableWidget,
-                               QTabWidget, QToolButton, QVBoxLayout, QWidget)
+                               QCheckBox, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from model import schema
 from model.functions import Function, function_key
+from ui.files_panel import FilesPanel
 from ui.theme import muted
 
 EMPTY_DATE = QDate(1800, 1, 1)
 COLUMNS = {column.field: column for column in schema.MEMBER_COLUMNS}
 ATTRIBUTES = {"phone": "phone_number"}   # field -> attribute of Member, where they differ
 GROUPS = [("Mitglied", ["last_name", "first_name", "gender", "birthday", "member_since", "status", "exit_date",
-                        "exit_reason", "department", "fee_class"]),
-          ("Kontakt und Bank", ["street", "plz", "ort", "phone", "mobile_phone", "email", "iban", "reference", "note"])]
+                        "exit_reason", "department", "fee_class", "honorary", "supporting"]),
+          ("Kontakt und Bank", ["street", "plz", "ort", "phone", "mobile_phone", "email", "iban", "reference", "note"]),
+          ("Dienstzeit", ["birthplace", "old_nr", "service_period", "service_unit", "service_rank",
+                          "war_service", "deployments", "decorations"])]
+LONG_TEXTS = ("note", "war_service", "deployments", "decorations")
 EXIT_REASONS = ["Kündigung", "Umzug", "Verstorben", "Ausschluss"]
 
 
@@ -69,23 +73,27 @@ def choice_box(values, current, editable=False):
     return box
 
 
-# a member to add (member None) or to change. After accept: values() / changed_values() and functions()
+# a member to add (member None) or to change. After accept: values() / changed_values() and functions().
+# Optional fields appear if the club uses them; with list_path (the member file) the files of the member as well
 class MemberDialog(QDialog):
 
-    def __init__(self, settings, member=None, functions=(), parent=None):
+    def __init__(self, settings, member=None, functions=(), parent=None, list_path=None):
         super().__init__(parent)
         self.member = member
         self.settings = settings
         self.setWindowTitle("Neues Mitglied" if member is None else
                             "Mitglied " + str(member.nr) + ": " + member.full_name())
-        self.setMinimumSize(640, 560)
+        self.setMinimumSize(740, 620)
         self.widgets = {}
+        used = {column.field for column in settings.columns()}
+        self.groups = [(title, [field for field in fields if field in used]) for title, fields in GROUPS]
+        self.groups = [(title, fields) for title, fields in self.groups if fields]
 
         layout = QVBoxLayout(self)
         layout.addWidget(muted("Felder mit * sind Pflicht. Gespeichert wird direkt in der Mitgliederliste; "
                                "Änderungen, die jemand anderes inzwischen gemacht hat, bleiben erhalten."))
         self.tabs = QTabWidget()
-        for title, fields in GROUPS:
+        for title, fields in self.groups:
             page = QWidget()
             form = QFormLayout(page)
             if title == "Mitglied" and member is not None:
@@ -97,6 +105,11 @@ class MemberDialog(QDialog):
                 form.addRow(column.heading + (" *" if column.mandatory else "") + ":", widget)
             self.tabs.addTab(page, title)
         self.tabs.addTab(self.build_functions(functions), "Funktionen")
+        self.files = None
+        if member is not None and list_path is not None:
+            self.files = FilesPanel(list_path, member, self.update_files_title)
+            self.tabs.addTab(self.files, "")
+            self.update_files_title()
         layout.addWidget(self.tabs, stretch=1)
 
         self.error_label = QLabel()
@@ -113,6 +126,11 @@ class MemberDialog(QDialog):
         self.initial = self.values()
         self.initial_functions = self.function_keys()
 
+    def update_files_title(self):
+        if self.files is not None:
+            count = self.files.count()
+            self.tabs.setTabText(self.tabs.indexOf(self.files), "Anträge" + (" (" + str(count) + ")" if count else ""))
+
     def current(self, field):
         if self.member is None:
             return schema.ACTIVE if field == "status" else None
@@ -128,9 +146,14 @@ class MemberDialog(QDialog):
             return choice_box(schema.STATUSES, value or schema.ACTIVE)
         if column.kind.startswith("list:"):
             return choice_box([""] + self.settings.lists[column.kind.split(":", 1)[1]], value or "", editable=True)
-        if column.field == "note":
+        if column.kind == "yes":
+            check = QCheckBox("ja")
+            check.setChecked(bool(value))
+            return check
+        if column.field in LONG_TEXTS:
             edit = QPlainTextEdit(value or "")
             edit.setFixedHeight(80)
+            edit.setTabChangesFocus(True)
             return edit
         return QLineEdit(value or "")
 
@@ -140,6 +163,8 @@ class MemberDialog(QDialog):
             return widget.value()
         if isinstance(widget, QComboBox):
             return widget.currentText().strip()
+        if isinstance(widget, QCheckBox):
+            return "ja" if widget.isChecked() else ""
         if isinstance(widget, QPlainTextEdit):
             return widget.toPlainText().strip()
         return widget.text().strip()
@@ -235,9 +260,9 @@ class MemberDialog(QDialog):
         if message:
             self.error_label.setText(message)
             if field is None:
-                self.tabs.setCurrentIndex(len(GROUPS))
+                self.tabs.setCurrentIndex(len(self.groups))
             else:
-                self.tabs.setCurrentIndex(next(i for i, (_, fields) in enumerate(GROUPS) if field in fields))
+                self.tabs.setCurrentIndex(next(i for i, (_, fields) in enumerate(self.groups) if field in fields))
                 self.widgets[field].setFocus()
             return
         super().accept()

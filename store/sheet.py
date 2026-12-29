@@ -1,5 +1,6 @@
 import pandas as pd
 from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter, range_boundaries
 
 from model import schema
 from model.club_file import cell_key, members_sheet, peek, whole_number
@@ -79,7 +80,7 @@ class MemberSheet:
     def highest_nr(self):
         return max((number for _, number in self.rows() if number is not None), default=0)
 
-    # a column of the standard that is missing (e.g. deleted by hand) is added after the last heading
+    # a column of the standard that is missing (e.g. optional and just switched on) is added after the last heading
     def add_column(self, column):
         index = max((cell.column for cell in self.sheet[1] if not is_empty(cell.value)), default=0) + 1
         cell = self.sheet.cell(row=1, column=index, value=column.heading)
@@ -88,3 +89,8 @@ class MemberSheet:
         cell.alignment = Alignment(vertical="center")
         self.sheet.column_dimensions[cell.column_letter].width = column.width
         self.columns[column.field] = index
+        if self.sheet.auto_filter.ref:   # the filter arrows cover the new column, if they covered all before
+            first, top, last, bottom = range_boundaries(self.sheet.auto_filter.ref)
+            if last == index - 1:
+                self.sheet.auto_filter.ref = (get_column_letter(first) + str(top) + ":" + get_column_letter(index) +
+                                              str(bottom))

@@ -13,8 +13,14 @@ ACTIVE, PASSIVE, LEFT = "aktiv", "passiv", "ausgetreten"
 STATUSES = [ACTIVE, PASSIVE, LEFT]
 GENDERS = ["männlich", "weiblich", "divers"]
 
-# kind: text, number, date, gender, status or list:<defined name of a list in the settings sheet>
-Column = namedtuple("Column", "field heading mandatory kind width hint")
+# optional columns: a club switches them on in its settings (general setting with this name, "ja"). Only then the
+# column is added to the file and shown in the app; switched off again, the column and its data stay in the file
+HONORARY_FIELDS = "Felder Ehren- und Fördermitglied"
+MILITARY_FIELDS = "Felder für Krieger- und Soldatenvereine"
+
+# kind: text, number, date, gender, status, yes ("ja" or empty) or list:<defined name of a list in the settings sheet>;
+# group: None = always there, else the setting that switches the column on
+Column = namedtuple("Column", "field heading mandatory kind width hint group", defaults=[None])
 
 MEMBER_COLUMNS = [
     Column("nr", "Nr", False, "number", 7,
@@ -40,6 +46,20 @@ MEMBER_COLUMNS = [
     Column("reference", "Mandatsreferenz", False, "text", 16, "Mandatsreferenz (freiwillig)."),
     Column("note", "Bemerkung", False, "text", 30,
            "Freitext (freiwillig). Bitte keine sensiblen Angaben wie Gesundheit eintragen."),
+    Column("honorary", "Ehrenmitglied", False, "yes", 14, "ja oder leer.", HONORARY_FIELDS),
+    Column("supporting", "Fördermitglied", False, "yes", 14, "ja oder leer.", HONORARY_FIELDS),
+    Column("birthplace", "Geburtsort", False, "text", 18, "Geburtsort (freiwillig).", MILITARY_FIELDS),
+    Column("old_nr", "Alte Mitgliedsnummer", False, "text", 14,
+           "Nummer auf dem alten Mitgliedsantrag (freiwillig, darf doppelt vorkommen).", MILITARY_FIELDS),
+    Column("service_period", "Wehrdienst Zeitraum", False, "text", 24, "z. B. 01.10.1965 – 31.03.1967.",
+           MILITARY_FIELDS),
+    Column("service_unit", "Einheit", False, "text", 34, "Waffengattung und Einheit, Standort.", MILITARY_FIELDS),
+    Column("service_rank", "Dienstgrad", False, "text", 18, "z. B. Obergefreiter.", MILITARY_FIELDS),
+    Column("war_service", "Kriegsteilnahme", False, "text", 34,
+           "Teilnahme am Krieg: Truppenteil, Einsatzorte, Gefangenschaft.", MILITARY_FIELDS),
+    Column("deployments", "Einsätze", False, "text", 30, "Auslandseinsätze der Bundeswehr.", MILITARY_FIELDS),
+    Column("decorations", "Orden und Auszeichnungen", False, "text", 34, "Orden, Medaillen, Ehrenzeichen.",
+           MILITARY_FIELDS),
 ]
 
 FUNCTION_HEADINGS = ["Nr", "Mitglied", "Funktion", "von", "bis", "Bemerkung"]
@@ -57,7 +77,14 @@ PASSIVE_BIRTHDAYS = "Passive bei Geburtstagen"
 PASSIVE_HONORS = "Passive bei Ehrungen"
 PASSIVE_STATISTICS = "Passive in der Statistik"
 GENERAL_DEFAULTS = [(CLUB_NAME, ""), (DELETE_AFTER, "nie"), (REMINDER_DAYS, 7),
-                    (PASSIVE_BIRTHDAYS, "ja"), (PASSIVE_HONORS, "ja"), (PASSIVE_STATISTICS, "ja")]
+                    (PASSIVE_BIRTHDAYS, "ja"), (PASSIVE_HONORS, "ja"), (PASSIVE_STATISTICS, "ja"),
+                    (HONORARY_FIELDS, "nein"), (MILITARY_FIELDS, "nein")]
+COLUMN_GROUPS = [HONORARY_FIELDS, MILITARY_FIELDS]
+
+
+# the columns a club uses; general are its general settings ({name: value}, see model.club_settings)
+def used_columns(general):
+    return [column for column in MEMBER_COLUMNS if column.group is None or general.get(column.group)]
 
 # info sheet: key in column A, value in column B
 SCHEMA_KEY = "Schema-Version"

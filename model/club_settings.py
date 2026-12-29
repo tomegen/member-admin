@@ -40,6 +40,10 @@ class ClubSettings:
     def passive(self, purpose):
         return self.general[PURPOSES[purpose]]
 
+    # the columns of the member list this club uses (some are optional)
+    def columns(self):
+        return schema.used_columns(self.general)
+
     @property
     def club_name(self):
         return self.general[schema.CLUB_NAME]

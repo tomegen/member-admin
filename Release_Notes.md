@@ -1,4 +1,16 @@
 
+# Version 0.3.0
+Release Date: 29.12.2026 <br/><br>
+
+Neu: Anträge, Urkunden und andere Dateien je Mitglied, mit Vorschau für Bilder. Sie liegen im Ordner „Anträge“ neben
+der Mitgliederliste und bleiben ohne das Programm nutzbar. <br>
+Neu: Zusatzfelder, die jeder Verein selbst einschaltet (Einstellungen → Zusatzfelder): Ehrenmitglied und
+Fördermitglied (mit Filter); für Krieger- und Soldatenvereine Geburtsort, alte Mitgliedsnummer, Wehrdienst, Einheit,
+Dienstgrad, Kriegsteilnahme, Einsätze, Orden und Auszeichnungen. <br>
+Import: erkennt Spalten für diese Zusatzfelder und schaltet sie in der neuen Datei ein. <br>
+Geändert: Beim endgültigen Löschen eines Mitglieds kommen auch seine Dateien in den Papierkorb. <br>
+Bestehende Mitgliederlisten funktionieren unverändert weiter. <br><br>
+
 # Version 0.2.1
 Release Date: 22.11.2026 <br/><br>
 

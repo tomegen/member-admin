@@ -63,6 +63,16 @@ das Programm liest Änderungen automatisch neu ein.
 | **Änderungsprotokoll** | wer wann was im Programm geändert hat (Änderungen direkt in Excel stehen hier nicht) |
 | **Info** | Kurzanleitung für die Pflege von Hand; nicht löschen |
 
+**Zusatzfelder:** Unter **Einstellungen → Zusatzfelder** schaltet der Verein weitere Felder ein: *Ehrenmitglied* und
+*Fördermitglied* (auch als Filter im Tab „Mitglieder“) sowie für Krieger- und Soldatenvereine *Geburtsort, alte
+Mitgliedsnummer, Wehrdienst, Einheit, Dienstgrad, Kriegsteilnahme, Einsätze, Orden und Auszeichnungen*. Erst dann
+entstehen die Spalten in der Datei. Beim Ausschalten werden sie nur ausgeblendet.
+
+**Anträge und Urkunden:** Beim Mitglied (Doppelklick) zeigt der Reiter **Anträge** eingescannte Mitgliedsanträge und
+andere Dateien mit Vorschau; hinzufügen per Knopf oder Hineinziehen. Sie liegen im Ordner **`Anträge`** neben der
+Mitgliederliste, je Mitglied ein Ordner wie `012 Muster Max`. Die Nummer am Anfang gehört zum Mitglied und darf nicht
+geändert werden. Wer den Ordner teilt, teilt also auch die Anträge (Unterschriften, Bankdaten).
+
 Pflege von Hand – das Wichtigste (steht auch im Blatt „Info“):
 - **Nr** bei neuen Mitgliedern leer lassen; das Programm vergibt sie („Nummern vergeben“). Nummern nie ändern.
 - **Austritt:** Status „ausgetreten“ und „Austritt am“ eintragen, die Zeile **nicht löschen**.
@@ -94,7 +104,7 @@ haken an, was übernommen wird. Leere Werte der Liste löschen nie etwas.
   erkennt sie, zeigt die Unterschiede und räumt sie danach in den Ordner „Sicherungen“.
 - **Löschfrist:** Im Blatt „Einstellungen“ (oder im Programm unter **Einstellungen**) kann der Verein festlegen, nach
   wie vielen Jahren Ausgetretene endgültig gelöscht werden. Das Programm weist darauf hin; gelöscht wird nur nach
-  Bestätigung. Standard: nie.
+  Bestätigung; Anträge und Dateien kommen in den Papierkorb. Standard: nie.
 - Die Datei enthält personenbezogene Daten: Teilen Sie sie nur im Vorstand und nutzen Sie beim Cloud-Dienst eine
   Zwei-Faktor-Anmeldung.
 

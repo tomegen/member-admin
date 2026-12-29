@@ -5,6 +5,7 @@ from logic.template import (LIST_ROWS, ROWS, add_check, check_for, write_functio
                             write_info_sheet, write_log_sheet, write_settings_sheet)
 from model import schema
 from model.club_file import read_info
+from model.club_settings import read_settings
 from store.sheet import last_used_row
 
 # Excel on phones, Google Sheets and LibreOffice sometimes drop dropdowns, checks or names. Before every save the
@@ -12,10 +13,7 @@ from store.sheet import last_used_row
 
 
 def repair(book, member_sheet):
-    for column in schema.MEMBER_COLUMNS:
-        if column.field not in member_sheet.columns:
-            member_sheet.add_column(column)
-    renew_member_checks(member_sheet)
+    repair_columns(book, member_sheet)
 
     for title, write in ((schema.FUNCTIONS_SHEET, write_functions_sheet),
                          (schema.SETTINGS_SHEET, lambda sheet: write_settings_sheet(sheet, None)),
@@ -38,6 +36,14 @@ def repair(book, member_sheet):
             book.defined_names[name] = DefinedName(name, attr_text=reference)
 
 
+# the columns the club uses (optional ones as in its settings) and their checks
+def repair_columns(book, member_sheet):
+    for column in read_settings(book)[0].columns():
+        if column.field not in member_sheet.columns:
+            member_sheet.add_column(column)
+    renew_member_checks(member_sheet)
+
+
 # the checks of the standard columns are written again where the columns are now (they may have been moved);
 # checks of other columns are kept. The rows reach well below the last member
 def renew_member_checks(member_sheet):
@@ -48,4 +54,5 @@ def renew_member_checks(member_sheet):
         if not any(ours & set(range(area.min_col, area.max_col + 1)) for area in check.sqref.ranges)]
     last_row = max(ROWS, member_sheet.last_row() + ROWS // 2) + 1
     for column in schema.MEMBER_COLUMNS:
-        add_check(sheet, check_for(column.kind), get_column_letter(member_sheet.columns[column.field]), last_row)
+        if column.field in member_sheet.columns:
+            add_check(sheet, check_for(column.kind), get_column_letter(member_sheet.columns[column.field]), last_row)

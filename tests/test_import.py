@@ -219,5 +219,22 @@ class WriterTest(ImportTest):
         self.assertEqual(members.settings.lists["Abteilungen"], ["Fußball", "Tennis"])
 
 
+class OptionalColumnsTest(unittest.TestCase):
+
+    def test_optional_columns_of_a_list_are_switched_on_in_the_new_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, target = os.path.join(folder, "alt.csv"), os.path.join(folder, "neu.xlsx")
+            with open(source, "w", encoding="utf-8") as file:
+                file.write("Name;Vorname;Geschlecht;Ehrenmitglied\nMuster;Max;m;x\nBeispiel;Eva;w;\n")
+            table = Table(read_source(source), 0)
+            rows = convert(table, suggest_columns(table, Config()), {}, pd.Timestamp("2026-12-29"))
+            write_standard_file(target, rows, Config(), source, "A")
+            members = Members(target)
+            self.assertEqual([m.honorary for m in members.members], ["ja", ""])
+            used = {column.field for column in members.settings.columns()}
+            self.assertIn("honorary", used)
+            self.assertNotIn("service_rank", used)
+
+
 if __name__ == "__main__":
     unittest.main()

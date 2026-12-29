@@ -8,6 +8,7 @@ from model.club_settings import SETTINGS_COLUMNS, general_text, read_settings
 from model.columns import normalize
 from model.functions import function_key, name_key, read_functions
 from store.errors import Conflict, Duplicate, FieldConflict, SaveError
+from store.repair import repair_columns
 from store.sheet import COLUMNS_BY_FIELD, COLUMNS_BY_HEADING, cell_value, is_empty, last_used_row, write_cell
 
 # a line of the sheet "Änderungsprotokoll"; old and new are cell keys (see cell_key)
@@ -270,6 +271,8 @@ def update_settings(base, new):
             else:
                 write_general(sheet, columns, label, new.general[label])
             entries.append(LogEntry(None, "", "Einstellungen", label, *log_difference(label, now[label], wanted[label])))
+        if set(changed) & set(schema.COLUMN_GROUPS):
+            repair_columns(book, members)   # optional columns that were just switched on
         return entries
     return change
 

@@ -491,7 +491,7 @@ class TemplateTest(unittest.TestCase):
         self.assertTrue(members.standard)
         self.assertEqual((len(members.members), len(members.issues)), (0, 0))
         self.assertEqual(book.sheetnames, ["Mitglieder", "Funktionen", "Einstellungen", "Änderungsprotokoll", "Info"])
-        self.assertEqual([cell.value for cell in sheet[1]], [column.heading for column in schema.MEMBER_COLUMNS])
+        self.assertEqual([cell.value for cell in sheet[1]], [column.heading for column in schema.used_columns({})])
         formulas = {dv.formula1 for dv in sheet.data_validations.dataValidation}
         self.assertTrue({'"männlich,weiblich,divers"', '"aktiv,passiv,ausgetreten"', "Abteilungen"} <= formulas)
         self.assertEqual(sheet["E2"].number_format, "DD.MM.YYYY")    # birthday

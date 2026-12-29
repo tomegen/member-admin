@@ -25,6 +25,9 @@ INSTRUCTIONS = [
     "• Datumsfelder als Datum eingeben, z. B. 24.12.1960 (Excel prüft das).",
     "• Abteilungen, Beitragsklassen und Funktionen werden im Blatt „Einstellungen“ gepflegt und erscheinen dann",
     "  als Auswahl. Dort steht auch, welche Geburtstage und Jubiläen gefeiert werden (eine Zeile je Anlass).",
+    "• Zusätzliche Spalten (Ehrenmitglied, Wehrdienst …) schaltet der Verein in der App unter „Einstellungen“ ein.",
+    "• Anträge und Urkunden liegen im Ordner „Anträge“ neben dieser Datei, je Mitglied ein Ordner, der mit der Nr",
+    "  beginnt. Diese Nummer im Ordnernamen nicht ändern, die App findet die Dateien darüber.",
     "• Das Blatt „Änderungsprotokoll“ schreibt die App (nur Änderungen, die über die App gemacht werden).",
     "• Die Datei kann in Dropbox, OneDrive, Google Drive oder Nextcloud liegen und auch am Smartphone bearbeitet",
     "  werden. Bitte nicht gleichzeitig am selben Mitglied arbeiten. Danach in der App „Neu einlesen“ klicken.",
@@ -78,6 +81,8 @@ def check_for(kind):
         return list_check(schema.GENDERS)
     if kind == "status":
         return list_check(schema.STATUSES)
+    if kind == "yes":
+        return list_check(["ja"])
     if kind.startswith("list:"):
         return list_check(name=kind.split(":", 1)[1])
     return None
@@ -91,7 +96,7 @@ def add_check(sheet, check, letter, last_row):
 
 def write_members_sheet(sheet):
     sheet.title = schema.MEMBERS_SHEET
-    columns = schema.MEMBER_COLUMNS
+    columns = schema.used_columns({})   # the optional ones are added when a club switches them on (store.repair)
     write_headings(sheet, [(c.heading, c.width, c.mandatory, c.hint) for c in columns])
     sheet.freeze_panes = "D2"   # nr, name and first name stay visible when scrolling to the right (also on phones)
     sheet.auto_filter.ref = "A1:" + get_column_letter(len(columns)) + str(ROWS + 1)

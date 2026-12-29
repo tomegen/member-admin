@@ -83,7 +83,7 @@ Offene Fragen: Wo liegt die Excel (lokal, USB, OneDrive/Dropbox/Nextcloud)? Wie 
 | 33 | **Sicheres Zurückschreiben**: Sicherung vor jedem Speichern (letzte 30), Abbruch wenn Datei in Excel offen (`~$`-Sperrdatei) oder seit dem Einlesen geändert, atomar schreiben mit openpyxl (Dropdowns/Format bleiben) | keine verlorenen Änderungen bei mehreren Bearbeitern | M | Voraussetzung für 34–36 |
 | 34 | **Mitglied anlegen/bearbeiten** (Formular, Datumsauswahl, Pflichtfelder, Dublettenwarnung) | Pflege ohne Excel | M | |
 | 35 | **Austritt erfassen** („sunsetten“): Datum + Grund, Mitglied = 0, Person bleibt für Historie/Statistik; optional Hinweis auf Löschfristen (DSGVO) | ersetzt 6 | S | |
-| 36 | **Dateien je Mitglied** (z. B. digitalisierter Mitgliedsantrag): Liste, hinzufügen per Drag & Drop, öffnen, Ordner zeigen; Ordner bleibt ohne App lesbar | Papierablage ersetzen | M | Anträge enthalten Unterschrift und SEPA-Mandat → Vereinsordner nur auf geschütztem Rechner/Cloud mit 2FA, nie in Git |
+| 36 ✅ 0.3.0 | **Dateien je Mitglied** (z. B. digitalisierter Mitgliedsantrag): Liste, hinzufügen per Drag & Drop, öffnen, Ordner zeigen; Ordner bleibt ohne App lesbar | Papierablage ersetzen | M | Anträge enthalten Unterschrift und SEPA-Mandat → Vereinsordner nur auf geschütztem Rechner/Cloud mit 2FA, nie in Git |
 
 ## Weitere Ideen (2026-11-17, nur notiert)
 

@@ -10,6 +10,10 @@ KINDS = [schema.BIRTHDAY, schema.HONOR]
 PASSIVE_TEXTS = [(schema.PASSIVE_BIRTHDAYS, "Passive Mitglieder zählen bei Geburtstagen"),
                  (schema.PASSIVE_HONORS, "Passive Mitglieder zählen bei Ehrungen"),
                  (schema.PASSIVE_STATISTICS, "Passive Mitglieder zählen in der Statistik")]
+COLUMN_GROUP_TEXTS = [
+    (schema.HONORARY_FIELDS, "Ehrenmitglied und Fördermitglied"),
+    (schema.MILITARY_FIELDS, "Krieger- und Soldatenverein: Geburtsort, alte Mitgliedsnummer, Wehrdienst, Dienstgrad,\n"
+                             "Kriegsteilnahme, Einsätze, Orden und Auszeichnungen")]
 
 
 def occasion_order(occasion):
@@ -51,6 +55,7 @@ class ClubSettingsDialog(QDialog):
         self.tabs.addTab(self.build_occasions(), "Anlässe")
         self.tabs.addTab(self.build_lists(), "Auswahllisten")
         self.tabs.addTab(self.build_general(), "Allgemein")
+        self.tabs.addTab(self.build_fields(), "Zusatzfelder")
         layout.addWidget(self.tabs, stretch=1)
 
         self.error_label = QLabel()
@@ -183,12 +188,29 @@ class ClubSettingsDialog(QDialog):
         form.addRow("Ihr Name (Änderungsprotokoll):", self.editor_edit)
         return page
 
+    # --- optional fields of the members ------------------------------------------------------------------------
+
+    def build_fields(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(muted("Diese Felder braucht nicht jeder Verein. Eingeschaltet stehen sie beim Mitglied und als "
+                               "Spalten in der Mitgliederliste. Beim Ausschalten werden sie nur ausgeblendet, "
+                               "eingetragene Angaben bleiben in der Datei."))
+        self.group_checks = {}
+        for key, text in COLUMN_GROUP_TEXTS:
+            check = QCheckBox(text)
+            check.setChecked(self.base.general[key])
+            self.group_checks[key] = check
+            layout.addWidget(check)
+        layout.addStretch()
+        return page
+
     def general(self):
         general = dict(self.base.general)
         general[schema.CLUB_NAME] = self.club_edit.text().strip()
         general[schema.DELETE_AFTER] = self.delete_spin.value() or None
         general[schema.REMINDER_DAYS] = self.reminder_spin.value()
-        for key, check in self.passive_checks.items():
+        for key, check in list(self.passive_checks.items()) + list(self.group_checks.items()):
             general[key] = check.isChecked()
         return general
 

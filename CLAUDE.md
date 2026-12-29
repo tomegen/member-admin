@@ -45,6 +45,7 @@ hinein, aber nur über `store/` (sicheres Speichern). Konzept und Entscheidungen
 | `model/club_settings.py`, `ui/club_settings_dialog.py` | Einstellungsblatt lesen (`ClubSettings`, `read_settings`, Hinweise bei ungültigen Werten), Dialog dazu; `MainWindow.save_change` = gemeinsamer Speicherablauf (Name fürs Protokoll, „trotzdem speichern“ bei Sperrdatei, neu einlesen) |
 | `model/functions.py` | Blatt „Funktionen“ lesen (`Function`, Zuordnung per Nr oder eindeutigem Namen, Hinweise) |
 | `ui/members_page.py`, `ui/member_dialog.py`, `ui/member_actions.py`, `ui/conflict_dialog.py` | Tab „Mitglieder“, Mitglied-Dialog (speichert nur geänderte Felder; `DateField` darf leer sein), Austritts-Dialog, Abläufe mit Dubletten-Rückfrage und Konfliktdialog je Feld |
+| `store/files.py`, `ui/files_panel.py` | Dateien je Mitglied: Ordner `Anträge/<Nr dreistellig> <Name Vorname>/` neben der Liste, gefunden über die Nr am Anfang; Reiter „Anträge“ mit Vorschau. Wirkt sofort (nicht erst mit „Speichern“), steht nicht in der Excel-Datei |
 | `ui/saving.py` | gemeinsamer „Speichern unter“-Ablauf für Exporte |
 | `tests/test_regressions.py`, `tests/test_ui.py`, `tests/test_store.py`, `tests/test_import.py` | Tests (Logik/Modell; Oberfläche offscreen; Schreiben; Import) |
 | `build.py`, `.github/workflows/release.yml` | PyInstaller → `release/` (Windows: `-Windows-Setup.exe` + `-Windows.zip`, macOS: `-Mac.dmg`; Dateinamen ohne Version) |
@@ -94,6 +95,7 @@ Ehrung n analog mit „Eintritt“.
 - Dialoge speichern **nur geänderte Felder** (unlesbare Altwerte bleiben); leere Werte aus Importen/Abgleichen löschen nie etwas.
 - Dropdowns mit Vereinslisten über **definierte Namen** (`Abteilungen`, …), nicht über Blattverweise (würde openpyxl verwerfen); Fehlerstil „warning“.
 - Import: Original bleibt unverändert; Geschlecht wird nur geschätzt **und** muss bestätigt werden; Nr der alten Liste bleiben, wenn gültig und eindeutig. Abgleich per Nr nur, wenn auch der Name passt. **Unbekannte Daten** (Geburtstag, Eintritt, Austritt am) blockieren den Import nicht (`importer.mapping.MAY_STAY_EMPTY`, `ImportRow.gaps`), sondern landen leer in der Datei und in der Datenprüfung (Entscheidung Thomas 2026-11-22); im Mitglied-Dialog bleiben sie für neue Mitglieder/Austritte Pflicht.
+- **Zusatzfelder** (seit 0.3): Spalten mit `Column.group` gibt es nur, wenn die gleichnamige allgemeine Einstellung „ja“ ist (`ClubSettings.columns()`, `schema.used_columns`). `store.repair.repair_columns` legt sie an, Ausschalten blendet nur aus. Schema-Version bleibt 1 (ältere Versionen behalten die Spalten als eigene Spalten). Neue vereinsspezifische Felder genauso ergänzen. Entscheidung Thomas 2026-12-29: kein eigener Status „verstorben“ (Austrittsgrund + Austritt am reichen), keine ungenauen Datumsfelder, keine Datenschutz-Einwilligung.
 - TXT: UTF-8, `newline=""` (sonst `\r\r\n` unter Windows). Keine Personendaten in `print`/Logs.
 - ICS: Ganztagstermine, UID aus Name+Datum+Zahl (erneuter Import erzeugt keine Dubletten; Ehrungen mit Präfix `honor|`). Erinnerung = 9 Uhr, n Tage vorher.
 - Keine IBAN-Prüfung: in der echten Liste enthält die Spalte „IBAN“ reine Zahlen (Prüfziffer würde fast jede Zeile melden).
@@ -111,7 +113,7 @@ Ehrung n analog mit „Eintritt“.
 - Windows lokal testen (Docker/VM): **laut Thomas nicht nötig** (Mac-Docker kann keine Windows-Container); Windows-Prüfung über CI.
 - **Release 0.2.1 (2026-11-22):** unbekannte Daten blockieren den Import nicht mehr, Vornamenliste erweitert (Test mit echter Liste).
 - **Release 0.2.0 (2026-11-22)** auf Wunsch von Thomas **vor** der Prüfliste von Hand veröffentlicht (Standardformat, Pflege, Import, Abgleich, Löschfrist; AP 1–8 in `PLAN_DATA_STORAGE.md`). Thomas testet danach die offizielle Mac-Version mit einer echten Liste. Prüfliste (Excel Win/Mac/mobil, Google Tabellen, LibreOffice, echte Konfliktkopie, Windows-PC) aus `PLAN_DATA_STORAGE.md` Abschnitt 7 ist **noch offen**; Fehler daraus → 0.2.x.
-- Dateien je Mitglied (`IDEAS.md` 36) und 37–49 sind **nur notiert** → nur nach Freigabe.
+- `IDEAS.md` 36 (Dateien je Mitglied) ist mit 0.3.0 umgesetzt; 37–49 sind **nur notiert** → nur nach Freigabe.
 - Projektordner liegt seit 2026-11-22 unter `~/Documents/private/Programmieren/projects/member-admin` (vorher `…/private/Documents/Programmieren/…`).
 
 ## Neuer Chat — so einsteigen

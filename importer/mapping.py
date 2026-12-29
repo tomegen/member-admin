@@ -5,7 +5,7 @@ import pandas as pd
 from importer.gender import estimate_genders
 from importer.reader import is_empty_row
 from model import schema
-from model.club_file import whole_number
+from model.club_file import is_yes, whole_number
 from model.columns import FIELDS, detect_columns, normalize
 from model.values import parse_date, to_text
 
@@ -32,6 +32,16 @@ USUAL = {
     "fee_class": ["beitragsklasse", "beitragsart", "beitrag", "tarif", "beitragsgruppe"],
     "email": ["email", "mail", "emailadresse", "mailadresse"],
     "note": ["bemerkung", "bemerkungen", "notiz", "notizen", "kommentar", "hinweis"],
+    "honorary": ["ehrenmitglied", "ehrenmitgliedschaft"],
+    "supporting": ["fordermitglied", "foerdermitglied", "forderndesmitglied"],
+    "birthplace": ["geburtsort", "gebort"],
+    "old_nr": ["altemitgliedsnummer", "altenr", "altemitgliedsnr"],
+    "service_period": ["wehrdienstzeitraum", "wehrdienst", "wehrdienstzeit", "dienstzeit"],
+    "service_unit": ["einheit", "truppenteil", "waffengattung"],
+    "service_rank": ["dienstgrad"],
+    "war_service": ["kriegsteilnahme", "kriegsteilnehmer"],
+    "deployments": ["einsatze", "auslandseinsatze", "einsatz"],
+    "decorations": ["ordenundauszeichnungen", "orden", "auszeichnungen", "ehrenzeichen"],
 }
 FIELD_OF_OLD = {"phone": "phone", "member": "status"}   # names in model.columns that differ
 
@@ -248,6 +258,8 @@ def convert(table, targets, value_maps, today):
                     values[target] = date
             elif target in ("status", "gender"):
                 values[target] = value_maps.get(target, {}).get(text, suggest_value(target, text))
+            elif COLUMNS[target].kind == "yes":
+                values[target] = "ja" if is_yes(raw) else ""
             elif target == "nr":
                 values["nr"] = whole_number(raw)
             elif target == "note":

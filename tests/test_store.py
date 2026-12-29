@@ -2,6 +2,7 @@ import datetime
 import os
 import sys
 import tempfile
+import unicodedata
 import unittest
 from unittest import mock
 
@@ -14,6 +15,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 from config.config import Config
 from logic.template import write_member_template
+from model import schema
 from model.club_file import read_bytes
 from model.members import Members
 from store import backups
@@ -23,6 +25,7 @@ from store.changes import (add_member, assign_numbers, combine, delete_members, 
                            update_member, update_settings)
 from store.conflict_copies import conflict_copies, move_to_backups
 from store.errors import Conflict, Duplicate, FileLocked, SaveError
+from store.files import add_files, folder_name, member_files, member_folders
 from store.transaction import lock_owner, save
 
 NOW = datetime.datetime(2026, 11, 22, 14, 2, 12)
@@ -621,6 +624,86 @@ class BackupTest(unittest.TestCase):
             first, second = backups.write_backup(path, b"1", NOW), backups.write_backup(path, b"2", NOW)
             self.assertNotEqual(first, second)
             self.assertEqual(read_bytes(second), b"2")
+
+
+class OptionalFieldsTest(StoreTest):
+
+    def switch(self, **general):
+        settings = self.read().settings
+        save(self.path, update_settings(settings, ClubSettings(settings.occasions, settings.lists,
+                                                               dict(settings.general, **general))), "A", now=NOW)
+
+    def headings(self):
+        return [cell.value for cell in load_workbook(self.path)["Mitglieder"][1]]
+
+    def test_columns_appear_only_when_the_club_switches_them_on(self):
+        save(self.path, update_member(1, self.read().snapshot.rows[1], {"ort": "X"}), "A", now=NOW)
+        self.assertNotIn("Ehrenmitglied", self.headings())
+        self.switch(**{schema.HONORARY_FIELDS: True})
+        self.assertEqual(self.headings()[-2:], ["Ehrenmitglied", "Fördermitglied"])
+        self.assertNotIn("Dienstgrad", self.headings())
+        sheet = load_workbook(self.path)["Mitglieder"]
+        self.assertEqual(sheet.auto_filter.ref, "A1:V1001")
+        self.assertTrue(any(check.formula1 == '"ja"' for check in sheet.data_validations.dataValidation))
+
+    def test_values_are_saved_logged_and_stay_when_switched_off(self):
+        self.switch(**{schema.HONORARY_FIELDS: True, schema.MILITARY_FIELDS: True})
+        save(self.path, update_member(1, self.read().snapshot.rows[1],
+                                      {"honorary": "ja", "service_rank": "Obergefreiter"}), "A", now=NOW)
+        member = self.member(1)
+        self.assertEqual((member.honorary, member.supporting, member.service_rank), ("ja", "", "Obergefreiter"))
+        self.assertEqual(self.log()[-1][4:], ("Dienstgrad", None, "Obergefreiter"))
+        self.switch(**{schema.MILITARY_FIELDS: False})
+        self.assertNotIn("service_rank", [column.field for column in self.read().settings.columns()])
+        self.assertEqual(self.member(1).service_rank, "Obergefreiter")
+        self.assertEqual(self.headings().count("Dienstgrad"), 1)
+
+    def test_yes_is_read_from_entries_by_hand(self):
+        self.switch(**{schema.HONORARY_FIELDS: True})
+        for text, expected in (("x", "ja"), ("seit 2010", "ja"), ("nein", ""), (None, "")):
+            self.edit_in_excel(lambda sheet: setattr(sheet["U2"], "value", text))
+            self.assertEqual(self.member(1).honorary, expected, text)
+
+
+class FilesTest(StoreTest):
+
+    def source(self, name, text="x"):
+        folder = os.path.join(self.tmp.name, "scans")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, name)
+        with open(path, "w") as file:
+            file.write(text)
+        return path
+
+    def names(self, nr):
+        return [os.path.basename(path) for path in member_files(self.path, nr)]
+
+    def test_files_are_copied_without_overwriting(self):
+        source = self.source("Antrag.jpg")
+        self.assertEqual(self.names(1), [])
+        add_files(self.path, self.member(1), [source])
+        add_files(self.path, self.member(1), [self.source("Antrag.jpg", "neu")])
+        self.assertEqual(self.names(1), ["Antrag (2).jpg", "Antrag.jpg"])
+        self.assertTrue(os.path.isfile(source))
+        self.assertEqual(os.listdir(os.path.join(self.tmp.name, "Anträge")), ["001 Muster Max"])
+        self.assertEqual(self.names(2), [])
+
+    def test_folder_is_found_by_nr_after_a_new_name_and_with_other_umlauts(self):
+        base = os.path.join(self.tmp.name, unicodedata.normalize("NFD", "Anträge"))
+        for folder in ("1 Alter Name", "12 Andere Person", "ohne Nummer"):
+            os.makedirs(os.path.join(base, folder))
+            for name in ("Antrag.jpg", ".DS_Store", "Thumbs.db"):
+                open(os.path.join(base, folder, name), "w").close()
+        self.assertEqual(self.names(1), ["Antrag.jpg"])
+        add_files(self.path, self.member(1), [self.source("Urkunde.jpg")])
+        self.assertEqual(self.names(1), ["Antrag.jpg", "Urkunde.jpg"])
+        self.assertEqual(len(member_folders(self.path, 1)), 1)
+        self.assertEqual(self.names(2), [])
+
+    def test_folder_name_is_valid_on_windows(self):
+        member = self.member(2)
+        member.last_name, member.first_name = 'A/B: "C"', "Eva jun."
+        self.assertEqual(folder_name(member), "002 A B C Eva jun")
 
 
 if __name__ == "__main__":
