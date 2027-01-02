@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QFileDialog
 from importer.mapping import given_fields
 from importer.reader import SourceError
 from logic.merge import CHANGED, NEW, SIMILAR, compare, member_values
+from model import schema
 from model.functions import function_key
 from model.members import MemberListError, Members
 from store.changes import (add_member, assign_numbers, combine, delete_members, merge_members, update_functions,
@@ -36,33 +37,40 @@ class MemberActions:
         dialog = MemberDialog(self.members.settings, parent=self.window)
         if not dialog.exec():
             return False
-        values, functions = dialog.values(), dialog.functions()
+        values, functions = dialog.values(), dialog.functions.entries()
+        trainings = dialog.trainings.entries() if dialog.trainings is not None else ()
 
         def retry(error):
             if isinstance(error, Duplicate) and self.window.ask(
                     "Mögliche Dublette", str(error) + "\n\nTrotzdem als neues Mitglied anlegen?"):
-                return add_member(values, allow_duplicate=True, functions=functions)
+                return add_member(values, allow_duplicate=True, functions=functions, trainings=trainings)
             return None
-        return self.window.save_change(add_member(values, functions=functions), retry)
+        return self.window.save_change(add_member(values, functions=functions, trainings=trainings), retry)
 
-    def edit_member(self, member):
+    # tab: title of the tab of the dialog that is shown first
+    def edit_member(self, member, tab=None):
         base = self.base_of(member)
         if base is None:
             return False
-        functions_base = [function_key(function) for function in self.members.functions_of(member.nr)]
-        dialog = MemberDialog(self.members.settings, member, self.members.functions_of(member.nr), self.window,
-                              list_path=self.window.filename)
+        functions, trainings = self.members.functions_of(member.nr), self.members.trainings_of(member.nr)
+        dialog = MemberDialog(self.members.settings, member, functions, self.window, list_path=self.window.filename,
+                              trainings=trainings)
+        if tab is not None:
+            dialog.show_tab(tab)
         if not dialog.exec():
             return False
         values = dialog.changed_values()
-        functions = dialog.functions() if dialog.functions_changed() else None
-        if not values and functions is None:
+        # changed functions and trainings: (sheet, as read, as wanted)
+        tables = [(title, [function_key(entry) for entry in base_entries], table.entries())
+                  for title, base_entries, table in ((schema.FUNCTIONS_SHEET, functions, dialog.functions),
+                                                     (schema.TRAININGS_SHEET, trainings, dialog.trainings))
+                  if table is not None and table.changed()]
+        if not values and not tables:
             return False
 
         def change(row_base, row_values):
             parts = [update_member(member.nr, row_base, row_values)]
-            if functions is not None:
-                parts.append(update_functions(member.nr, functions_base, functions))
+            parts += [update_functions(member.nr, base_keys, entries, title) for title, base_keys, entries in tables]
             return combine(*parts)
         return self.window.save_change(change(base, values), lambda error: self.resolve(error, member, values, change))
 
@@ -117,8 +125,8 @@ class MemberActions:
             "\n\nAchtung: " + member.full_name() + " ist kein ausgetretenes Mitglied. Wer austritt, sollte mit "
             "„Austritt erfassen“ in der Liste bleiben (Statistik, Ehrungen). Löschen nur, wenn der Eintrag falsch ist.")
         if not self.window.ask("Endgültig löschen", member.full_name() + " (Nr " + str(member.nr) + ") wird endgültig "
-                               "aus der Mitgliederliste gelöscht, mit allen Funktionen; Anträge und Dateien "
-                               "kommen in den Papierkorb. Im Änderungsprotokoll bleibt "
+                               "aus der Mitgliederliste gelöscht, mit allen Funktionen und Schulungen; Anträge und "
+                               "Dateien kommen in den Papierkorb. Im Änderungsprotokoll bleibt "
                                "nur „Nr " + str(member.nr) + " gelöscht“." + warning + "\n\nWirklich löschen?"):
             return False
         return self.delete_for_good([member])
@@ -197,7 +205,8 @@ class MemberActions:
             items, _ = compare(incoming, self.members.members, by_number=True)
             if not self.save_merge(items, [], "Konfliktkopie vergleichen",
                                    "Unterschiede zwischen der Kopie „" + name + "“ und der Mitgliederliste. "
-                                   "Funktionen und Einstellungen der Kopie werden nicht übernommen.",
+                                   "Funktionen, Schulungen und Einstellungen der Kopie werden nicht "
+                                   "übernommen.",
                                    offer_leave=False, action="zusammengeführt"):
                 return False
             move_to_backups(copy, datetime.datetime.now())

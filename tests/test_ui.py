@@ -18,8 +18,9 @@ from openpyxl import load_workbook
 from config.config import Config
 from logic.template import write_member_template
 from model.club_file import read_bytes
+from store.changes import update_member
 from ui.import_wizard import ImportWizard
-from ui.main_window import MainWindow, TAB_ISSUES
+from ui.main_window import MainWindow, TAB_ISSUES, TAB_TRAININGS
 
 OLD_LIST = os.path.join(ROOT, "tests", "fixtures", "old_list.xlsx")
 app = QApplication.instance() or QApplication([])
@@ -216,7 +217,7 @@ class UiTest(unittest.TestCase):
         folder = os.path.join(self.tmp.name, "shots")
         self.assertTrue(take_screenshots(self.window, self.sample(), folder))
         names = sorted(os.listdir(folder))
-        self.assertEqual(len(names), 1 + self.window.tabs.count())
+        self.assertEqual(len(names), 1 + sum(self.window.tabs.isTabVisible(i) for i in range(self.window.tabs.count())))
         self.assertEqual(names[:2], ["0_Start.png", "1_Ubersicht.png"])
 
 
@@ -360,7 +361,7 @@ class MemberEditingUiTest(StandardFileBase):
                 else:
                     widget.setText(value)
             for function in functions:
-                dialog.add_function_row(*function)
+                dialog.functions.add_row(*function)
             dialog.accept()
             return dialog.result()
         return fill
@@ -767,11 +768,24 @@ class OptionalFieldsUiTest(StandardFileBase):
         page.set_members(self.window.members)                                # stays chosen after reading again
         self.assertEqual(page.status_box.currentText(), "Ehrenmitglieder")
 
+    def test_overview_shows_the_honorary_members(self):
+        card = self.window.overview.active_card
+        self.assertEqual(card[2].text(), "aktiv und passiv")                 # the club does not use the field
+        self.switch_on()
+        self.assertEqual(card[2].text(), "aktiv und passiv, davon 0 Ehrenmitglieder")
+        for nr, expected in ((1, "davon 1 Ehrenmitglied"), (2, "davon 2 Ehrenmitglieder")):
+            self.assertTrue(self.window.save_change(update_member(nr, self.window.members.snapshot.rows[nr],
+                                                                  {"honorary": "ja"})))
+            self.assertTrue(card[2].text().endswith(expected))
+        self.window.save_change(update_member(2, self.window.members.snapshot.rows[2],
+                                              {"status": "ausgetreten", "exit_date": datetime.date(2026, 1, 1)}))
+        self.assertEqual((card[1].text(), card[2].text()), ("1", "aktiv und passiv, davon 1 Ehrenmitglied"))
+
     def test_an_error_in_the_functions_opens_their_tab(self):
         from ui.member_dialog import MemberDialog
         self.switch_on()
         dialog = MemberDialog(self.window.members.settings, self.window.members.members[0], parent=self.window)
-        dialog.add_function_row("", None, None, "")
+        dialog.functions.add_row("", None, None, "")
         dialog.accept()
         self.assertEqual(dialog.tabs.tabText(dialog.tabs.currentIndex()), "Funktionen")
 
@@ -824,6 +838,133 @@ class OptionalFieldsUiTest(StandardFileBase):
             wizard.source_page.validatePage()
             self.assertEqual(wizard.targets[2], expected)
             self.switch_on()
+
+
+class TrainingsUiTest(StandardFileBase):
+
+    def settings_with(self, *rows, functions="Schießwart\nKassier"):
+        from model.club_settings import TrainingType
+        from ui.club_settings_dialog import ClubSettingsDialog
+        self.messages = []
+
+        def fill(dialog):
+            dialog.list_edits["Funktionen"].setPlainText(functions)
+            for row in rows:
+                dialog.add_training_row(TrainingType(*row))
+            dialog.accept()
+            self.messages.append((dialog.error_label.text(), dialog.tabs.tabText(dialog.tabs.currentIndex())))
+            return dialog.result()
+        with mock.patch.object(ClubSettingsDialog, "exec", fill):
+            self.window.open_settings()
+
+    def edit(self, fill, nr=1):
+        from ui.member_dialog import MemberDialog
+        member = [m for m in self.window.members.members if m.nr == nr][0]
+
+        def run(dialog):
+            fill(dialog)
+            dialog.accept()
+            return dialog.result()
+        with mock.patch.object(MemberDialog, "exec", run):
+            return self.window.actions.edit_member(member)
+
+    def years_ago(self, years, days=0):
+        return (pd.Timestamp.now().normalize() - pd.DateOffset(years=years) + pd.Timedelta(days=days)).date()
+
+    def test_from_the_settings_to_the_reminder_and_back(self):
+        from ui.member_dialog import MemberDialog
+        window, box = self.window, self.window.overview.training_box
+        self.assertFalse(window.tabs.isTabVisible(TAB_TRAININGS))
+        self.assertIsNone(MemberDialog(window.members.settings, parent=window).trainings)
+        self.settings_with(("Schießwart-Schulung", 5, 12, ("Schießwart",)))
+        self.assertEqual(self.errors, [])
+        self.assertTrue(window.tabs.isTabVisible(TAB_TRAININGS))
+        self.assertEqual(window.trainings.count_label.text(), "Noch keine Schulungen eingetragen.")
+        self.assertTrue(box.isHidden())
+
+        self.assertTrue(self.edit(lambda dialog: dialog.functions.add_row("Schießwart", None, None, "")))
+        self.assertFalse(box.isHidden())                                     # has the office, but no training
+        self.assertIn("Max Muster (Schießwart): Schießwart-Schulung fehlt", window.overview.training_label.text())
+        self.assertIn("#dc2626", box.styleSheet())
+
+        done = self.years_ago(5, days=60)                                    # expires in 60 days
+        self.assertTrue(self.edit(lambda dialog: dialog.trainings.add_row("Schießwart-Schulung", done, None, "")))
+        self.assertIn("läuft am", window.overview.training_label.text())
+        self.assertIn("#b45309", box.styleSheet())
+        self.assertEqual(window.trainings.table.item(0, 0).text(), "läuft bald ab")
+        self.assertEqual(window.trainings.count_label.text(), "1 Eintrag, davon 1 zu erledigen")
+
+        window.overview.open_tab.emit("trainings")
+        self.assertIs(window.tabs.currentWidget(), window.trainings)
+        shown = []
+
+        def renew(dialog):                                                   # opened from the table, on the right tab
+            shown.append(dialog.tabs.tabText(dialog.tabs.currentIndex()))
+            dialog.trainings.add_row("Schießwart-Schulung", self.years_ago(0), None, "")
+            dialog.accept()
+            return dialog.result()
+        with mock.patch.object(MemberDialog, "exec", renew):
+            window.trainings.table.cellDoubleClicked.emit(0, 1)
+        self.assertEqual(shown, ["Schulungen"])
+        self.assertTrue(box.isHidden())
+        self.assertEqual(len(window.members.trainings_of(1)), 2)             # the history stays
+        self.assertEqual([window.trainings.table.item(r, 0).text() for r in range(window.trainings.table.rowCount())],
+                         ["gültig"])
+
+    def test_valid_until_follows_the_date_until_it_is_changed(self):
+        self.settings_with(("Erste Hilfe", 2, 3, ()), ("Einweisung", None, 12, ()))
+
+        def check(dialog):
+            table = dialog.trainings
+            table.add_row("", None, None, "")
+            name, start, end, _ = (table.table.cellWidget(0, column) for column in range(4))
+            self.assertFalse(name.isEditable())
+            name.setCurrentText("Erste Hilfe")
+            self.assertIsNone(end.value())
+            start.set_value(datetime.date(2024, 2, 29))
+            self.assertEqual(end.value(), datetime.date(2026, 2, 28))
+            start.set_value(datetime.date(2025, 3, 1))
+            self.assertEqual(end.value(), datetime.date(2027, 3, 1))
+            name.setCurrentText("Einweisung")                                # once for ever
+            self.assertIsNone(end.value())
+            name.setCurrentText("Erste Hilfe")
+            end.set_value(datetime.date(2027, 6, 30))                        # as on the certificate
+            start.set_value(datetime.date(2025, 4, 1))
+            self.assertEqual(end.value(), datetime.date(2027, 6, 30))
+        self.assertTrue(self.edit(check))
+        training = self.window.members.trainings_of(1)[0]
+        self.assertEqual((training.start, training.end), (pd.Timestamp("2025-04-01"), pd.Timestamp("2027-06-30")))
+
+    def test_incomplete_trainings_are_refused(self):
+        from ui.member_dialog import MemberDialog
+        self.settings_with(("Erste Hilfe", 2, 3, ()))
+        for row, expected in ((("", None, None, ""), "fehlt die Bezeichnung"),
+                              (("Erste Hilfe", None, None, ""), "fehlt „absolviert am“"),
+                              (("Erste Hilfe", self.years_ago(0, days=1), None, ""), "in der Zukunft"),
+                              (("Erste Hilfe", self.years_ago(0), self.years_ago(1), ""), "liegt „gültig bis“ vor")):
+            dialog = MemberDialog(self.window.members.settings, self.window.members.members[0], parent=self.window)
+            dialog.trainings.add_row(*row)
+            dialog.accept()
+            self.assertIn(expected, dialog.error_label.text())
+            self.assertEqual(dialog.tabs.tabText(dialog.tabs.currentIndex()), "Schulungen")
+            self.assertFalse(dialog.result())
+
+    def test_settings_refuse_unknown_offices_and_twins(self):
+        for rows, expected in (([("Schulung A", 5, 12, ("Schiesswart", "Kasier"))], "Das Amt „Kasier“ gibt es nicht"),
+                               ([("", 5, 12, ())], "fehlt die Bezeichnung"),
+                               ([("Erste Hilfe", 5, 12, ()), ("erste hilfe", 2, 12, ())], "steht doppelt")):
+            self.settings_with(*rows)
+            self.assertIn(expected, self.messages[0][0])
+            self.assertEqual(self.messages[0][1], "Schulungen")
+        self.assertEqual(self.window.members.settings.trainings, [])
+
+    def test_many_reminders_are_shortened_and_names_are_escaped(self):
+        self.settings_with(*[("Kurs <" + str(n) + ">", 1, 1, ("Kassier",)) for n in range(1, 9)])
+        self.edit(lambda dialog: dialog.functions.add_row("Kassier", None, None, ""))
+        text = self.window.overview.training_label.text()
+        self.assertEqual(text.count("fehlt"), 5)
+        self.assertIn("… und 3 weitere", text)
+        self.assertIn("Kurs &lt;1&gt;", text)
 
 
 if __name__ == "__main__":

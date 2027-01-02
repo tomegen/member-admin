@@ -2,13 +2,14 @@ from collections import namedtuple
 
 import pandas as pd
 
+from logic.template import write_training_headings
 from model import schema
 from model.club_file import cell_key, heading_columns, sheet_rows, whole_number
 from model.club_settings import SETTINGS_COLUMNS, general_text, read_settings
 from model.columns import normalize
 from model.functions import function_key, name_key, read_functions
 from store.errors import Conflict, Duplicate, FieldConflict, SaveError
-from store.repair import repair_columns
+from store.repair import repair_columns, repair_trainings
 from store.sheet import COLUMNS_BY_FIELD, COLUMNS_BY_HEADING, cell_value, is_empty, last_used_row, write_cell
 
 # a line of the sheet "Änderungsprotokoll"; old and new are cell keys (see cell_key)
@@ -54,8 +55,9 @@ def update_member(nr, base, values, action="geändert"):
 
 
 # a new member gets the next free nr and the row below the last member; same name and birthday as somebody in the
-# file raises Duplicate, unless allow_duplicate. functions: [(function, from, to, note)] of the new member
-def add_member(values, allow_duplicate=False, functions=(), action="angelegt"):
+# file raises Duplicate, unless allow_duplicate. functions: [(function, from, to, note)] of the new member, trainings
+# the same way: [(training, done, valid until, note)]
+def add_member(values, allow_duplicate=False, functions=(), action="angelegt", trainings=()):
     def change(book, members):
         same = (key_of("last_name", values.get("last_name")).casefold(),
                 key_of("first_name", values.get("first_name")).casefold(),
@@ -72,8 +74,9 @@ def add_member(values, allow_duplicate=False, functions=(), action="angelegt"):
         for field, value in values.items():
             if field != "nr":
                 members.set(row, field, value)
-        if functions:
-            FunctionSheet(book).append(nr, members.name(row), functions)
+        for title, entries in ((schema.FUNCTIONS_SHEET, functions), (schema.TRAININGS_SHEET, trainings)):
+            if entries:
+                FunctionSheet(book, title).append(nr, members.name(row), entries)
         return [LogEntry(nr, members.name(row), action, "", "", "")]
     return change
 
@@ -107,7 +110,8 @@ def highest_nr(book, members):
 
 
 # members are deleted for good (deletion period, or entered by mistake): people are (nr, name as shown), the name
-# has to fit still. Their functions go as well, and the change log keeps only "Nr … gelöscht" (no names, no values)
+# has to fit still. Their functions and trainings go as well, and the change log keeps only "Nr … gelöscht" (no
+# names, no values)
 def delete_members(people):
     def change(book, members):
         rows, numbers = [], {nr for nr, _ in people}
@@ -117,11 +121,12 @@ def delete_members(people):
                 raise SaveError("Mitglied " + str(nr) + " (" + name + ") wurde inzwischen in der Datei geändert. "
                                 "Bitte neu einlesen und noch einmal löschen.")
             rows.append(found[0])
-        fresh, _ = read_functions(book, [(number, members.name(row)) for row, number in members.rows()])
-        function_rows = [function.row for function in fresh if function.nr in numbers]
+        people_now = [(number, members.name(row)) for row, number in members.rows()]
+        entries = {title: read_functions(book, people_now, title)[0] for title in schema.ENTRY_HEADINGS}
         anonymize_log(book, numbers)
-        for row in sorted(function_rows, reverse=True):
-            book[schema.FUNCTIONS_SHEET].delete_rows(row)
+        for title, found in entries.items():
+            for row in sorted((entry.row for entry in found if entry.nr in numbers), reverse=True):
+                book[title].delete_rows(row)
         for row in sorted(rows, reverse=True):
             members.sheet.delete_rows(row)
         return [LogEntry(nr, "", "gelöscht", "", "", "") for nr, _ in people]
@@ -163,16 +168,18 @@ def wanted_keys(functions):
     return [(function.strip(), cell_key(start), cell_key(end), note.strip()) for function, start, end, note in functions]
 
 
+# the sheet "Funktionen" or "Schulungen" (title) of a workbook opened for writing
 class FunctionSheet:
 
-    def __init__(self, book):
-        self.sheet = book[schema.FUNCTIONS_SHEET]
+    def __init__(self, book, title=schema.FUNCTIONS_SHEET):
+        self.sheet = book[title]
+        headings = schema.ENTRY_HEADINGS[title]
         rows = sheet_rows(self.sheet, 8)
         columns = heading_columns(rows[0] if rows else ())
-        self.columns = [columns.get(normalize(heading)) for heading in schema.FUNCTION_HEADINGS]
+        self.columns = [columns.get(normalize(heading)) for heading in headings]
         if self.columns[0] is None or self.columns[2] is None:
-            raise SaveError("Im Blatt „Funktionen“ fehlen die Überschriften „Nr“ oder „Funktion“. Bitte in Excel "
-                            "ergänzen, dann neu einlesen.")
+            raise SaveError("Im Blatt „" + title + "“ fehlen die Überschriften „Nr“ oder „" + headings[2] + "“. Bitte in "
+                            "Excel ergänzen, dann neu einlesen.")
 
     # values: (function, from, to, note) with dates as date, timestamp or None
     def write(self, row, nr, name, values):
@@ -196,27 +203,27 @@ class FunctionSheet:
 
 # the functions of a member as edited in the app: base are the function keys when read (Members.functions_of),
 # functions the wanted [(function, from, to, note)]. Rows of other members stay; if somebody changed the
-# functions of this member in the meantime, SaveError
-def update_functions(nr, base, functions):
+# functions of this member in the meantime, SaveError. With the title "Schulungen" the same for the trainings
+def update_functions(nr, base, functions, title=schema.FUNCTIONS_SHEET):
     def change(book, members):
         people = [(number, members.name(row)) for row, number in members.rows()]
-        fresh, _ = read_functions(book, people)
+        fresh, _ = read_functions(book, people, title)
         current = [function for function in fresh if function.nr == nr]
         name = dict((number, text) for number, text in people if number is not None).get(nr, "")
         if [function_key(function) for function in current] != list(base):
-            raise SaveError("Die Funktionen von " + name + " wurden inzwischen von jemand anderem geändert. "
+            raise SaveError("Die " + title + " von " + name + " wurden inzwischen von jemand anderem geändert. "
                             "Bitte neu einlesen und die Änderung wiederholen.")
         wanted = wanted_keys(functions)
         if wanted == list(base):
             return []
-        sheet = FunctionSheet(book)
+        sheet = FunctionSheet(book, title)
         rows = [function.row for function in current]
         for row, values in zip(rows, functions):
             sheet.write(row, nr, name, values)
         for row in sorted(rows[len(functions):], reverse=True):
             sheet.sheet.delete_rows(row)
         sheet.append(nr, name, functions[len(rows):])
-        return [LogEntry(nr, name, "geändert", "Funktionen", functions_text(base), functions_text(wanted))]
+        return [LogEntry(nr, name, "geändert", title, functions_text(base), functions_text(wanted))]
     return change
 
 
@@ -266,6 +273,8 @@ def update_settings(base, new):
                 notes = {(o.kind, o.years): o.note for o in fresh.occasions}
                 write_occasions(sheet, columns, [o._replace(note=notes.get((o.kind, o.years), ""))
                                                  for o in new.occasions])
+            elif label == schema.TRAININGS_SHEET:
+                write_training_types(sheet, columns, new.trainings)
             elif label in new.lists:
                 write_column(sheet, column_of(columns, label), new.lists[label])
             else:
@@ -273,6 +282,8 @@ def update_settings(base, new):
             entries.append(LogEntry(None, "", "Einstellungen", label, *log_difference(label, now[label], wanted[label])))
         if set(changed) & set(schema.COLUMN_GROUPS):
             repair_columns(book, members)   # optional columns that were just switched on
+        if schema.TRAININGS_SHEET in changed:
+            repair_trainings(book)   # the first training: its sheet and dropdown
         return entries
     return change
 
@@ -309,6 +320,19 @@ def write_occasions(sheet, columns, occasions):
     for heading, values in zip(schema.OCCASION_HEADINGS,
                                ([o.kind for o in order], ["keine" if o.years is None else o.years for o in order],
                                 [o.gift or None for o in order], [o.note or None for o in order])):
+        write_column(sheet, column_of(columns, heading), values)
+
+
+# the columns of the trainings are added to the right of everything else when the club enters its first training
+def write_training_types(sheet, columns, kinds):
+    if normalize(schema.TRAINING_TYPE_HEADINGS[0]) not in columns:
+        first = max([schema.TRAINING_TYPES_COLUMN] + [index + 2 for heading, index in columns.items() if heading])
+        write_training_headings(sheet, first)
+        columns = dict(columns, **{normalize(heading): first + offset
+                                   for offset, heading in enumerate(schema.TRAINING_TYPE_HEADINGS)})
+    for heading, values in zip(schema.TRAINING_TYPE_HEADINGS,
+                               ([kind.name for kind in kinds], ["nie" if kind.years is None else kind.years for kind in kinds],
+                                [kind.months for kind in kinds], [", ".join(kind.offices) or None for kind in kinds])):
         write_column(sheet, column_of(columns, heading), values)
 
 

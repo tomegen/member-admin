@@ -85,11 +85,12 @@ def take_screenshots(window, path, folder):
     pictures = [window.grab()]
     if not checkable(path) or not window.load_file(path):
         return False
-    for index in range(window.tabs.count()):
+    shown = [index for index in range(window.tabs.count()) if window.tabs.isTabVisible(index)]
+    for index in shown:
         window.tabs.setCurrentIndex(index)
         QApplication.processEvents()
         pictures.append(window.grab())
-    names = ["Start"] + [window.tabs.tabText(index) for index in range(window.tabs.count())]
+    names = ["Start"] + [window.tabs.tabText(index) for index in shown]
     for number, (name, picture) in enumerate(zip(names, pictures)):
         ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()  # Übersicht -> Ubersicht
         if not picture.save(os.path.join(folder, "%d_%s.png" % (number, re.sub(r"\W+", "_", ascii_name).strip("_")))):

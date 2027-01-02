@@ -8,9 +8,8 @@ from model.columns import normalize
 from model.issue import Issue
 from model.values import parse_date, to_text
 
-SHEET_NAME = "Blatt „Funktionen“"   # shown in the data check instead of a member name
-
-# a row of the sheet "Funktionen": excel row, nr of the member, name as written there, function, from, to (NaT = open)
+# a row of the sheet "Funktionen": excel row, nr of the member, name as written there, function, from, to (NaT = open).
+# The sheet "Schulungen" is built the same way: function is the training, start "absolviert am", end "gültig bis"
 Function = namedtuple("Function", "row nr name function start end note")
 
 
@@ -38,19 +37,22 @@ def numbers_by_name(people):
     return found
 
 
-# reads the sheet "Funktionen": ([Function], [Issue]); people are (nr, name) of the member list (nr may be None)
-def read_functions(book, people):
-    if schema.FUNCTIONS_SHEET not in book.sheetnames:
+# reads the sheet "Funktionen" (or "Schulungen"): ([Function], [Issue]); people are (nr, name) of the member list
+# (nr may be None)
+def read_functions(book, people, title=schema.FUNCTIONS_SHEET):
+    if title not in book.sheetnames:
         return [], []
-    rows = sheet_rows(book[schema.FUNCTIONS_SHEET], 8)
+    sheet_name = "Blatt „" + title + "“"   # shown in the data check instead of a member name
+    headings = schema.ENTRY_HEADINGS[title]
+    rows = sheet_rows(book[title], 8)
     if not rows:
         return [], []
     columns = heading_columns(rows[0])
     nr_column, name_column, function_column, start_column, end_column, note_column = (
-        columns.get(normalize(heading)) for heading in schema.FUNCTION_HEADINGS)
+        columns.get(normalize(heading)) for heading in headings)
     if nr_column is None or function_column is None:
-        return [], [Issue(1, SHEET_NAME, True, "Die Überschriften „Nr“ und „Funktion“ fehlen, die Funktionen "
-                                                 "können nicht gelesen werden.")]
+        return [], [Issue(1, sheet_name, True, "Die Überschriften „Nr“ und „" + headings[2] + "“ fehlen, die " + title +
+                          " können nicht gelesen werden.")]
 
     def value(values, column):
         return values[column - 1] if column else None
@@ -69,7 +71,7 @@ def read_functions(book, people):
                             to_text(value(values, note_column)))
 
         def problem(message):
-            issues.append(Issue(row, SHEET_NAME, True, (name + ": " if name else "") + message))
+            issues.append(Issue(row, sheet_name, True, (name + ": " if name else "") + message))
 
         if nr is None and not raw_nr and by_name.get(name_key(name)) is not None:
             function = function._replace(nr=by_name[name_key(name)])   # entered by hand with the name only
@@ -78,11 +80,11 @@ def read_functions(book, people):
         elif nr not in known:
             problem("Mitgliedsnummer " + str(nr) + " gibt es im Blatt „Mitglieder“ nicht.")
         if not function.function:
-            problem("Funktion fehlt.")
-        for label, column, date in (("von", start_column, start), ("bis", end_column, end)):
+            problem(headings[2] + " fehlt.")
+        for label, column, date in ((headings[3], start_column, start), (headings[4], end_column, end)):
             if pd.isna(date) and to_text(value(values, column)):
                 problem("„" + label + "“ ist kein Datum: " + to_text(value(values, column)))
         if not pd.isna(start) and not pd.isna(end) and end < start:
-            problem("„bis“ liegt vor „von“.")
+            problem("„" + headings[4] + "“ liegt vor „" + headings[3] + "“.")
         functions.append(function)
     return functions, issues

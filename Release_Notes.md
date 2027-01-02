@@ -1,4 +1,19 @@
 
+# Version 0.5.0
+Release Date: 02.01.2027 <br/><br>
+
+Neu: Die Übersicht zeigt, wie viele der Mitglieder Ehrenmitglieder sind (bei Vereinen, die das Zusatzfeld
+„Ehrenmitglied“ nutzen). <br>
+Neu: Schulungen, die wiederholt werden müssen, z. B. für den Schießwart. Der Verein legt unter Einstellungen →
+Schulungen fest, welche es gibt, nach wie vielen Jahren sie ablaufen, wie viele Monate vorher erinnert wird und für
+welche Ämter sie nötig sind. Eingetragen werden sie beim Mitglied (Reiter „Schulungen“). <br>
+Neu: Erinnerung ganz oben auf der Übersicht, wenn eine Schulung bald abläuft, abgelaufen ist oder jemandem mit dem Amt
+ganz fehlt. Der neue Tab „Schulungen“ zeigt alle auf einen Blick. <br>
+Geändert: Die Übersicht lässt sich auf kleinen Bildschirmen scrollen. <br>
+Bestehende Mitgliederlisten funktionieren unverändert weiter. Das Blatt „Schulungen“ entsteht erst, wenn der Verein eine
+Schulung anlegt. <br>
+Eine Version 0.4.0 gibt es nicht. <br><br>
+
 # Version 0.3.0
 Release Date: 29.12.2026 <br/><br>
 

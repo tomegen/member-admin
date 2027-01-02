@@ -15,7 +15,7 @@ from logic.upcoming import birthday_occasion, honor_occasion
 from importer.reader import SourceError
 from model.club_file import file_hash, is_standard_file, read_bytes
 from model.members import MemberListError, Members
-from model.schema import BIRTHDAY, HONOR
+from model.schema import BIRTHDAY, HONOR, TRAININGS_SHEET
 from store.changes import update_settings
 from store.conflict_copies import conflict_copies
 from store.errors import Conflict, Duplicate, FileLocked, SaveError
@@ -30,9 +30,10 @@ from ui.result_page import ResultPage, ResultSpec
 from ui.saving import save_file
 from ui.statistics_page import StatisticsPage
 from ui.theme import secondary_button
+from ui.trainings_page import TrainingsPage
 from ui.welcome_page import WelcomePage
 
-TAB_OVERVIEW, TAB_MEMBERS, TAB_BIRTHDAYS, TAB_HONORS, TAB_STATISTICS, TAB_ISSUES = range(6)
+TAB_OVERVIEW, TAB_MEMBERS, TAB_BIRTHDAYS, TAB_HONORS, TAB_TRAININGS, TAB_STATISTICS, TAB_ISSUES = range(7)
 
 
 # the evaluation is usually done for the coming year in the last months of a year
@@ -149,6 +150,8 @@ class MainWindow(QMainWindow):
             txt_writer=write_honors_into_txt,
             ics_writer=write_honors_into_ics,
             purpose="honors"))
+        self.trainings = TrainingsPage()
+        self.trainings.edit_requested.connect(lambda member: self.actions.edit_member(member, TRAININGS_SHEET))
         self.statistics_page = StatisticsPage()
         self.issues = IssuesPage()
 
@@ -157,6 +160,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.members_page, "Mitglieder")
         self.tabs.addTab(self.birthdays, "Geburtstage")
         self.tabs.addTab(self.honors, "Ehrungen")
+        self.tabs.addTab(self.trainings, TRAININGS_SHEET)   # only shown for clubs that use trainings (load_file)
         self.tabs.addTab(self.statistics_page, "Statistik")
         self.tabs.addTab(self.issues, "Datenprüfung")
         layout.addWidget(self.tabs)
@@ -240,6 +244,8 @@ class MainWindow(QMainWindow):
         self.members_page.set_members(members)
         self.birthdays.set_members(members)
         self.honors.set_members(members)
+        self.trainings.set_members(members)
+        self.tabs.setTabVisible(TAB_TRAININGS, members.uses_trainings())
         self.statistics_page.set_members(members)
         self.issues.set_members(members)
         self.refresh_overview()

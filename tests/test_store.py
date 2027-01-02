@@ -19,8 +19,9 @@ from model import schema
 from model.club_file import read_bytes
 from model.members import Members
 from store import backups
-from model.club_settings import ClubSettings, Occasion
+from model.club_settings import ClubSettings, Occasion, TrainingType
 from logic.merge import CHANGED, NEW, SAME, SIMILAR, compare, member_values
+from logic.trainings import EXPIRED, MISSING, NOT_NEEDED, SOON, VALID, reminder_text, training_status
 from store.changes import (add_member, assign_numbers, combine, delete_members, merge_members, update_functions,
                            update_member, update_settings)
 from store.conflict_copies import conflict_copies, move_to_backups
@@ -663,6 +664,158 @@ class OptionalFieldsTest(StoreTest):
         for text, expected in (("x", "ja"), ("seit 2010", "ja"), ("nein", ""), (None, "")):
             self.edit_in_excel(lambda sheet: setattr(sheet["U2"], "value", text))
             self.assertEqual(self.member(1).honorary, expected, text)
+
+
+class TrainingsTest(StoreTest):
+    SHOOTING = TrainingType("Schießwart-Schulung", 5, 12, ("Schießwart", "2. Schießwart"))
+    FIRST_AID = TrainingType("Erste Hilfe", 2, 3, ())
+    TODAY = datetime.date(2026, 11, 22)
+
+    def define(self, *kinds):
+        settings = self.read().settings
+        lists = dict(settings.lists, Funktionen=["Schießwart", "2. Schießwart", "Kassier"])
+        return save(self.path, update_settings(settings, ClubSettings(settings.occasions, lists, settings.general, kinds)),
+                    "A", now=NOW)
+
+    def keys(self, entries):
+        from model.functions import function_key
+        return [function_key(entry) for entry in entries]
+
+    def enter(self, nr, *trainings, title=schema.TRAININGS_SHEET):
+        members = self.read()
+        found = members.trainings_of(nr) if title == schema.TRAININGS_SHEET else members.functions_of(nr)
+        return save(self.path, update_functions(nr, self.keys(found), list(trainings), title), "A", now=NOW)
+
+    def office(self, nr, *functions):
+        self.enter(nr, *functions, title=schema.FUNCTIONS_SHEET)
+
+    def states(self, today=None):
+        return [(row.member.nr, row.training, row.state) for row in training_status(self.read(), today)]
+
+    def test_files_of_other_clubs_do_not_change(self):
+        save(self.path, update_member(1, self.read().snapshot.rows[1], {"ort": "X"}), "A", now=NOW)
+        book = load_workbook(self.path)
+        self.assertNotIn("Schulungen", book.sheetnames)
+        self.assertNotIn("Schulungen", book.defined_names)
+        self.assertIsNone(book["Einstellungen"]["M1"].value)
+        self.assertFalse(self.read().uses_trainings())
+
+    def test_the_first_training_adds_sheet_columns_and_dropdown(self):
+        self.edit_in_excel(lambda book: setattr(book, "active", book["Einstellungen"]), whole_book=True)
+        self.define(self.SHOOTING, self.FIRST_AID)
+        self.assertEqual(self.log()[-1], ("A", None, None, "Einstellungen", "Schulungen", None,
+                                          "Schießwart-Schulung alle 5 Jahre Erinnerung 12 Monate vorher Schießwart, "
+                                          "2. Schießwart, Erste Hilfe alle 2 Jahre Erinnerung 3 Monate vorher"))
+        book = load_workbook(self.path)
+        self.assertEqual(book.sheetnames[:4], ["Mitglieder", "Funktionen", "Schulungen", "Einstellungen"])
+        self.assertEqual(book.active.title, "Einstellungen")                 # the sheet that opens first stays
+        self.assertEqual([cell.value for cell in book["Schulungen"][1]], schema.TRAINING_HEADINGS)
+        self.assertEqual([book["Einstellungen"][letter + "1"].value for letter in "MNOP"], schema.TRAINING_TYPE_HEADINGS)
+        self.assertIn("$M$2:$M$201", book.defined_names["Schulungen"].attr_text)
+        self.assertIn("Schulungen", [check.formula1 for check in book["Schulungen"].data_validations.dataValidation])
+        members = self.read()
+        self.assertEqual(members.settings.trainings, [self.SHOOTING, self.FIRST_AID])
+        self.assertEqual(members.issues, [])
+
+    def test_trainings_are_saved_and_repaired_like_functions(self):
+        self.define(self.SHOOTING)
+        self.edit_in_excel(lambda book: book.remove(book["Schulungen"]), whole_book=True)     # lost in another program
+        saved = self.enter(1, ("Schießwart-Schulung", datetime.date(2022, 3, 1), datetime.date(2027, 3, 1), "Zeugnis"))
+        self.assertEqual(saved.entries[0][2:], ("geändert", "Schulungen", "",
+                                                "Schießwart-Schulung (01.03.2022 – 01.03.2027) Zeugnis"))
+        training = self.read().trainings_of(1)[0]
+        self.assertEqual((training.name, training.function, training.end, training.note),
+                         ("Max Muster", "Schießwart-Schulung", pd.Timestamp("2027-03-01"), "Zeugnis"))
+        with self.assertRaises(SaveError) as error:                          # somebody else changed it meanwhile
+            save(self.path, update_functions(1, [], [], schema.TRAININGS_SHEET), "A", now=NOW)
+        self.assertIn("Die Schulungen von Max Muster", str(error.exception))
+        values = {"last_name": "Neu", "first_name": "Nina", "gender": "weiblich", "status": "aktiv",
+                  "birthday": datetime.date(2001, 3, 4), "member_since": datetime.date(2026, 11, 1)}
+        save(self.path, add_member(values, trainings=[("Schießwart-Schulung", datetime.date(2026, 1, 1), None, "")]), "A",
+             now=NOW)
+        self.assertEqual([t.nr for t in self.read().trainings], [1, 3])
+
+    def test_reminder_follows_the_office(self):
+        self.define(self.SHOOTING)
+        self.assertEqual(self.states(), [])
+        self.office(1, ("Schießwart", datetime.date(2020, 1, 1), None, ""))
+        self.assertEqual(self.states(), [(1, "Schießwart-Schulung", MISSING)])
+        self.enter(1, ("Schießwart-Schulung", datetime.date(2022, 11, 22), None, ""))        # until 22.11.2027
+        self.assertEqual(self.states(), [(1, "Schießwart-Schulung", SOON)])                  # exactly 12 months before
+        self.assertEqual(self.states("2026-11-21"), [(1, "Schießwart-Schulung", VALID)])
+        self.assertEqual(self.states("2027-11-22"), [(1, "Schießwart-Schulung", SOON)])      # the last day is valid
+        self.assertEqual(self.states("2027-11-23"), [(1, "Schießwart-Schulung", EXPIRED)])
+        self.assertEqual([reminder_text(row) for row in training_status(self.read())],
+                         ["Max Muster (Schießwart): Schießwart-Schulung läuft am 22.11.2027 ab"])
+        self.office(1, ("Schießwart", datetime.date(2020, 1, 1), datetime.date(2026, 6, 30), ""))
+        self.assertEqual(self.states(), [(1, "Schießwart-Schulung", NOT_NEEDED)])            # the office is over
+
+    def test_only_the_newest_entry_counts_and_the_certificate_wins(self):
+        self.define(self.SHOOTING, self.FIRST_AID)
+        self.enter(2, ("Erste Hilfe", datetime.date(2020, 2, 29), None, ""), ("Erste Hilfe", datetime.date(2026, 5, 1), None, ""))
+        self.assertEqual(self.states(), [(2, "Erste Hilfe", VALID)])                         # no office: reminded anyway
+        self.assertEqual(training_status(self.read())[0].until, pd.Timestamp("2028-05-01"))
+        self.enter(2, ("Erste Hilfe", datetime.date(2026, 5, 1), datetime.date(2027, 1, 31), ""))
+        self.assertEqual(self.states(), [(2, "Erste Hilfe", SOON)])
+        self.enter(2, ("Erste Hilfe", datetime.date(2024, 2, 29), None, ""))
+        self.assertEqual(training_status(self.read())[0].until, pd.Timestamp("2026-02-28"))
+        self.edit_in_excel(lambda sheet: sheet.cell(row=3, column=7, value="ausgetreten"))
+        self.assertEqual(self.states(), [])
+
+    def test_entries_by_hand_and_findings(self):
+        self.define(self.SHOOTING, self.FIRST_AID)
+        self.office(1, ("schiesswart", None, None, ""))                      # written differently
+
+        def write(book):
+            for row, values in enumerate([(None, "Muster, Max", "schießwart schulung", datetime.date(2030, 1, 1)),
+                                          (2, "Eva", "Erste Hilfe"), (2, "Eva", "Motorsäge", None, datetime.date(2026, 12, 1)),
+                                          (2, "Eva", None, datetime.date(2026, 1, 1))], start=2):
+                for column, value in enumerate(values, start=1):
+                    book["Schulungen"].cell(row=row, column=column, value=value)
+            settings = book["Einstellungen"]
+            settings["N3"], settings["O3"], settings["P3"] = "oft", "bald", "Kasier"
+            settings["M4"] = "erste hilfe"
+        self.edit_in_excel(write, whole_book=True)
+        members = self.read()
+        self.assertEqual([(issue.row, issue.message) for issue in members.issues], [
+            (3, "Schulung „Erste Hilfe“: „oft“ ist keine Zahl von Jahren, es gibt keine Frist."),
+            (3, "Schulung „Erste Hilfe“: „bald“ ist keine Zahl von Monaten, es gelten 12 Monate."),
+            (3, "Schulung „Erste Hilfe“: Das Amt „Kasier“ steht nicht in der Liste „Funktionen“."),
+            (4, "Schulung „erste hilfe“ steht doppelt in der Liste, es gilt die erste Zeile."),
+            (5, "Eva: Schulung fehlt."),
+            (2, "Muster, Max: Schulung „schießwart schulung“ liegt in der Zukunft und zählt noch nicht."),
+            (4, "Eva: Schulung „Motorsäge“ steht nicht in den Einstellungen des Vereins, es gilt nur ein eingetragenes "
+                "„gültig bis“.")])
+        self.assertEqual(self.states(), [(1, "Schießwart-Schulung", MISSING), (2, "Motorsäge", SOON),
+                                         (2, "Erste Hilfe", NOT_NEEDED)])
+
+    def test_columns_of_the_club_in_the_settings_sheet_stay(self):
+        self.edit_in_excel(lambda book: book["Einstellungen"].__setitem__("N1", "Eigene Notiz"), whole_book=True)
+        self.define(self.FIRST_AID)
+        sheet = load_workbook(self.path)["Einstellungen"]
+        self.assertEqual((sheet["N1"].value, sheet["P1"].value, sheet["P2"].value), ("Eigene Notiz", "Schulung", "Erste Hilfe"))
+        self.assertIn("$P$2", load_workbook(self.path).defined_names["Schulungen"].attr_text)
+        self.assertEqual(self.read().settings.trainings, [self.FIRST_AID])
+
+    def test_deleting_a_member_removes_its_trainings(self):
+        self.define(self.FIRST_AID)
+        for nr in (1, 2):
+            self.enter(nr, ("Erste Hilfe", datetime.date(2026, 1, 1), None, ""))
+        save(self.path, delete_members([(1, "Max Muster")]), "A", now=NOW)
+        members = self.read()
+        self.assertEqual([t.nr for t in members.trainings], [2])
+        self.assertEqual(members.issues, [])
+        self.assertNotIn("Muster", str(self.log()))
+
+    def test_other_settings_do_not_touch_the_trainings(self):
+        self.define(self.SHOOTING)
+        base = self.read().settings
+        new = ClubSettings(base.occasions, base.lists, dict(base.general, Vereinsname="Neu"), base.trainings)
+        saved = save(self.path, update_settings(base, new), "A", now=NOW)
+        self.assertEqual([entry.field for entry in saved.entries], ["Vereinsname"])
+        save(self.path, update_settings(self.read().settings, ClubSettings(base.occasions, base.lists, new.general)), "A",
+             now=NOW)
+        self.assertEqual(self.read().settings.trainings, [])                 # the last one removed
 
 
 class FilesTest(StoreTest):

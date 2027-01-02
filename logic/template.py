@@ -26,6 +26,8 @@ INSTRUCTIONS = [
     "• Abteilungen, Beitragsklassen und Funktionen werden im Blatt „Einstellungen“ gepflegt und erscheinen dann",
     "  als Auswahl. Dort steht auch, welche Geburtstage und Jubiläen gefeiert werden (eine Zeile je Anlass).",
     "• Zusätzliche Spalten (Ehrenmitglied, Wehrdienst …) schaltet der Verein in der App unter „Einstellungen“ ein.",
+    "• Schulungen mit Ablaufdatum (z. B. für den Schießwart) legt der Verein in der App unter „Einstellungen“ an.",
+    "  Danach gibt es das Blatt „Schulungen“, eine Zeile je Mitglied und Schulung.",
     "• Anträge und Urkunden liegen im Ordner „Anträge“ neben dieser Datei, je Mitglied ein Ordner, der mit der Nr",
     "  beginnt. Diese Nummer im Ordnernamen nicht ändern, die App findet die Dateien darüber.",
     "• Das Blatt „Änderungsprotokoll“ schreibt die App (nur Änderungen, die über die App gemacht werden).",
@@ -110,13 +112,24 @@ def write_members_sheet(sheet):
 
 
 def write_functions_sheet(sheet):
+    write_entries_sheet(sheet, schema.FUNCTIONS_SHEET, ["Beginn, z. B. 01.04.2020.", "Ende (leer = bis heute)."])
+
+
+def write_trainings_sheet(sheet):
+    write_entries_sheet(sheet, schema.TRAININGS_SHEET, [
+        "Datum der Schulung, z. B. 01.04.2026. Eine Wiederholung als neue Zeile eintragen.",
+        "Leer lassen: Die App rechnet mit der Frist aus dem Blatt „Einstellungen“."])
+
+
+# the sheet "Funktionen" or "Schulungen"; the list of the same name in the settings sheet is the dropdown
+def write_entries_sheet(sheet, title, date_hints):
     hints = ["Mitgliedsnummer aus dem Blatt „Mitglieder“.", "Name, nur zur Lesbarkeit (maßgeblich ist die Nr).",
-             "Auswahl aus dem Blatt „Einstellungen“.", "Beginn, z. B. 01.04.2020.", "Ende (leer = bis heute).", None]
-    widths = [7, 24, 22, 12, 12, 30]
+             "Auswahl aus dem Blatt „Einstellungen“."] + date_hints + [None]
+    widths = [7, 24, 22, 14, 12, 30]
     mandatory = [True, False, True, False, False, False]
-    write_headings(sheet, list(zip(schema.FUNCTION_HEADINGS, widths, mandatory, hints)))
+    write_headings(sheet, list(zip(schema.ENTRY_HEADINGS[title], widths, mandatory, hints)))
     add_check(sheet, number_check(), "A", ROWS + 1)
-    add_check(sheet, list_check(name="Funktionen"), "C", ROWS + 1)
+    add_check(sheet, list_check(name=title), "C", ROWS + 1)
     for letter in ("D", "E"):
         add_check(sheet, date_check(), letter, ROWS + 1)
         for row in range(2, ROWS + 2):
@@ -161,6 +174,21 @@ def write_settings_sheet(sheet, config):
     for row, (key, value) in enumerate(schema.GENERAL_DEFAULTS, start=2):
         sheet["J" + str(row)] = key
         sheet["K" + str(row)] = value
+
+
+# the trainings of the club, next to the other lists of the settings sheet; only for clubs that use them (store.changes)
+def write_training_headings(sheet, first_column):
+    hints = ["Ein Eintrag je Schulung, z. B. Schießwart-Schulung. Erscheint als Auswahl im Blatt „Schulungen“.",
+             "z. B. 5 = muss alle 5 Jahre wiederholt werden; „nie“ = einmalig.",
+             "So viele Monate vor dem Ablauf erinnert die App.",
+             "Wer dieses Amt hat, braucht die Schulung (mehrere mit Komma trennen). Leer = kein bestimmtes Amt."]
+    for index, (heading, width, hint) in enumerate(zip(schema.TRAINING_TYPE_HEADINGS, (26, 24, 24, 26), hints),
+                                                   start=first_column):
+        cell = sheet.cell(row=1, column=index, value=heading)
+        cell.font = Font(bold=True)
+        cell.fill = PatternFill("solid", fgColor="D9D9D9")
+        cell.comment = Comment(hint, "Mitgliederverwaltung")
+        sheet.column_dimensions[cell.column_letter].width = width
 
 
 def write_log_sheet(sheet):

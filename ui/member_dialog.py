@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDateEdit, QDialog,
 
 from model import schema
 from model.functions import Function, function_key
+from model.trainings import valid_until
 from ui.files_panel import FilesPanel
 from ui.theme import muted
 
@@ -73,11 +74,114 @@ def choice_box(values, current, editable=False):
     return box
 
 
-# a member to add (member None) or to change. After accept: values() / changed_values() and functions().
+def widget_value(widget):
+    if isinstance(widget, DateField):
+        return widget.value()
+    if isinstance(widget, QComboBox):
+        return widget.currentText().strip()
+    if isinstance(widget, QCheckBox):
+        return "ja" if widget.isChecked() else ""
+    if isinstance(widget, QPlainTextEdit):
+        return widget.toPlainText().strip()
+    return widget.text().strip()
+
+
+# the functions or the trainings (title = name of their sheet) of a member: what, two dates and a note per row.
+# end_of(name, start) gives the second date that belongs to the entry; it is filled in until somebody changes it
+class EntryTable(QWidget):
+
+    def __init__(self, title, hint, names, entries, end_of=None):
+        super().__init__()
+        self.title = title
+        self.names = names
+        self.end_of = end_of
+        self.headings = schema.ENTRY_HEADINGS[title][2:]
+        layout = QVBoxLayout(self)
+        layout.addWidget(muted(hint))
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(self.headings)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        for column, width in enumerate((215, 150, 150)):
+            self.table.setColumnWidth(column, width)
+        layout.addWidget(self.table, stretch=1)
+        for entry in entries:
+            self.add_row(entry.function, entry.start, entry.end, entry.note)
+        row = QHBoxLayout()
+        add_button = QPushButton(self.headings[0] + " hinzufügen")
+        add_button.clicked.connect(lambda: self.add_row("", None, None, ""))
+        remove_button = QPushButton("Markierte " + self.headings[0] + " entfernen")
+        remove_button.clicked.connect(self.remove_rows)
+        row.addWidget(add_button)
+        row.addWidget(remove_button)
+        row.addStretch()
+        layout.addLayout(row)
+        self.initial = self.keys()
+
+    def add_row(self, name, start, end, note):
+        row = self.table.rowCount()
+        self.table.insertRow(row)
+        # a training has to be one of the settings: only then its period and office are known
+        name_box = choice_box([""] + list(self.names), name, editable=self.end_of is None)
+        start_field, end_field = DateField(start), DateField(end)
+        note_edit = QLineEdit(note)
+        note_edit.setCursorPosition(0)   # a long note shows its beginning
+        for column, widget in enumerate((name_box, start_field, end_field, note_edit)):
+            self.table.setCellWidget(row, column, widget)
+        self.table.resizeRowsToContents()
+        if self.end_of is not None:
+            self.fill_end(name_box, start_field, end_field)
+
+    def fill_end(self, name_box, start_field, end_field):
+        proposed = [self.end_of(name_box.currentText(), start_field.value())]
+
+        def update():
+            date = self.end_of(name_box.currentText(), start_field.value())
+            if end_field.value() in (None, proposed[0]):
+                end_field.set_value(date)
+            proposed[0] = date
+        name_box.currentTextChanged.connect(update)
+        start_field.edit.dateChanged.connect(update)
+
+    def remove_rows(self):
+        for row in sorted({index.row() for index in self.table.selectedIndexes()}, reverse=True):
+            self.table.removeRow(row)
+
+    # [(name, first date, second date, note)] as entered
+    def entries(self):
+        return [tuple(widget_value(self.table.cellWidget(row, column)) for column in range(4))
+                for row in range(self.table.rowCount())]
+
+    def keys(self):
+        return [function_key(Function(None, None, "", *entry)) for entry in self.entries()]
+
+    def changed(self):
+        return self.keys() != self.initial
+
+    # why this cannot be saved, or None
+    def problem(self):
+        what, first, second, _ = self.headings
+        for name, start, end, _ in self.entries():
+            if not name:
+                return "Bei einer " + what + " fehlt die Bezeichnung."
+            if start and end and end < start:
+                return "Bei „" + name + "“ liegt „" + second + "“ vor „" + first + "“."
+            if self.end_of is not None and self.changed():
+                if not start:
+                    return "Bei „" + name + "“ fehlt „" + first + "“."
+                if start > datetime.date.today():
+                    return "„" + name + "“ liegt in der Zukunft. Bitte erst eintragen, wenn die Schulung gemacht ist."
+        return None
+
+
+# a member to add (member None) or to change. After accept: values() / changed_values(), functions and trainings
+# (EntryTable, trainings is None if the club does not use them).
 # Optional fields appear if the club uses them; with list_path (the member file) the files of the member as well
 class MemberDialog(QDialog):
 
-    def __init__(self, settings, member=None, functions=(), parent=None, list_path=None):
+    def __init__(self, settings, member=None, functions=(), parent=None, list_path=None, trainings=()):
         super().__init__(parent)
         self.member = member
         self.settings = settings
@@ -104,7 +208,16 @@ class MemberDialog(QDialog):
                 self.widgets[field] = widget
                 form.addRow(column.heading + (" *" if column.mandatory else "") + ":", widget)
             self.tabs.addTab(page, title)
-        self.tabs.addTab(self.build_functions(functions), "Funktionen")
+        self.functions = EntryTable(schema.FUNCTIONS_SHEET, "Ämter und Aufgaben im Verein (Blatt „Funktionen“). „bis“ leer "
+                                    "= bis heute.", settings.lists["Funktionen"], functions)
+        self.tabs.addTab(self.functions, schema.FUNCTIONS_SHEET)
+        self.trainings = None
+        if settings.trainings or trainings:
+            self.trainings = EntryTable(schema.TRAININGS_SHEET, "Gemachte Schulungen (Blatt „Schulungen“). Eine Wiederholung "
+                                        "als neue Zeile eintragen. „gültig bis“ rechnet die App aus; steht auf dem "
+                                        "Zeugnis ein anderes Datum, bitte ändern.",
+                                        [kind.name for kind in settings.trainings], trainings, self.training_end)
+            self.tabs.addTab(self.trainings, schema.TRAININGS_SHEET)
         self.files = None
         if member is not None and list_path is not None:
             self.files = FilesPanel(list_path, member, self.update_files_title)
@@ -124,7 +237,6 @@ class MemberDialog(QDialog):
         layout.addWidget(buttons)
 
         self.initial = self.values()
-        self.initial_functions = self.function_keys()
 
     def update_files_title(self):
         if self.files is not None:
@@ -157,80 +269,25 @@ class MemberDialog(QDialog):
             return edit
         return QLineEdit(value or "")
 
-    @staticmethod
-    def widget_value(widget):
-        if isinstance(widget, DateField):
-            return widget.value()
-        if isinstance(widget, QComboBox):
-            return widget.currentText().strip()
-        if isinstance(widget, QCheckBox):
-            return "ja" if widget.isChecked() else ""
-        if isinstance(widget, QPlainTextEdit):
-            return widget.toPlainText().strip()
-        return widget.text().strip()
+    # last day of a training that was done on this day, as the settings of the club say
+    def training_end(self, name, done):
+        return to_date(valid_until(pd.Timestamp(done) if done else pd.NaT, pd.NaT, self.settings.training_type(name)))
+
+    def show_tab(self, title):
+        for index in range(self.tabs.count()):
+            if self.tabs.tabText(index) == title:
+                self.tabs.setCurrentIndex(index)
 
     def values(self):
-        return {field: self.widget_value(widget) for field, widget in self.widgets.items()}
+        return {field: widget_value(widget) for field, widget in self.widgets.items()}
 
     # only what was changed here is saved: a value the dialog cannot show (e.g. an unreadable date) stays
     def changed_values(self):
         return {field: value for field, value in self.values().items() if value != self.initial[field]}
 
-    # --- functions --------------------------------------------------------------------------------------------
-
-    def build_functions(self, functions):
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.addWidget(muted("Ämter und Aufgaben im Verein (Blatt „Funktionen“). „bis“ leer = bis heute."))
-        self.function_table = QTableWidget(0, 4)
-        self.function_table.setHorizontalHeaderLabels(["Funktion", "von", "bis", "Bemerkung"])
-        self.function_table.verticalHeader().setVisible(False)
-        self.function_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.function_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        self.function_table.horizontalHeader().setStretchLastSection(True)
-        for column, width in enumerate((180, 150, 150)):
-            self.function_table.setColumnWidth(column, width)
-        layout.addWidget(self.function_table, stretch=1)
-        for function in functions:
-            self.add_function_row(function.function, function.start, function.end, function.note)
-        row = QHBoxLayout()
-        add_button = QPushButton("Funktion hinzufügen")
-        add_button.clicked.connect(lambda: self.add_function_row("", None, None, ""))
-        remove_button = QPushButton("Markierte Funktion entfernen")
-        remove_button.clicked.connect(self.remove_function_rows)
-        row.addWidget(add_button)
-        row.addWidget(remove_button)
-        row.addStretch()
-        layout.addLayout(row)
-        return page
-
-    def add_function_row(self, function, start, end, note):
-        row = self.function_table.rowCount()
-        self.function_table.insertRow(row)
-        widgets = (choice_box([""] + self.settings.lists["Funktionen"], function, editable=True), DateField(start),
-                   DateField(end), QLineEdit(note))
-        for column, widget in enumerate(widgets):
-            self.function_table.setCellWidget(row, column, widget)
-        self.function_table.resizeRowsToContents()
-
-    def remove_function_rows(self):
-        for row in sorted({index.row() for index in self.function_table.selectedIndexes()}, reverse=True):
-            self.function_table.removeRow(row)
-
-    # [(function, from, to, note)] as entered
-    def functions(self):
-        return [tuple(self.widget_value(self.function_table.cellWidget(row, column)) for column in range(4))
-                for row in range(self.function_table.rowCount())]
-
-    def function_keys(self):
-        return [function_key(Function(None, None, "", function, start, end, note))
-                for function, start, end, note in self.functions()]
-
-    def functions_changed(self):
-        return self.function_keys() != self.initial_functions
-
     # --- checks before saving ---------------------------------------------------------------------------------
 
+    # (message, field or table it is about) or (None, None)
     def problems(self):
         values, changed = self.values(), self.changed_values()
         for field, column in COLUMNS.items():
@@ -248,19 +305,18 @@ class MemberDialog(QDialog):
             return "Der Geburtstag liegt in der Zukunft.", "birthday"
         if birthday and since and since < birthday:
             return "Der Eintritt liegt vor dem Geburtstag.", "member_since"
-        for function, start, end, _ in self.functions():
-            if not function:
-                return "Bei einer Funktion fehlt die Bezeichnung.", None
-            if start and end and end < start:
-                return "Bei „" + function + "“ liegt „bis“ vor „von“.", None
+        for table in (self.functions, self.trainings):
+            message = table.problem() if table is not None else None
+            if message:
+                return message, table
         return None, None
 
     def accept(self):
         message, field = self.problems()
         if message:
             self.error_label.setText(message)
-            if field is None:
-                self.tabs.setCurrentIndex(len(self.groups))
+            if isinstance(field, EntryTable):
+                self.tabs.setCurrentWidget(field)
             else:
                 self.tabs.setCurrentIndex(next(i for i, (_, fields) in enumerate(self.groups) if field in fields))
                 self.widgets[field].setFocus()

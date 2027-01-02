@@ -5,6 +5,7 @@ SCHEMA_VERSION = 1
 
 MEMBERS_SHEET = "Mitglieder"
 FUNCTIONS_SHEET = "Funktionen"
+TRAININGS_SHEET = "Schulungen"   # only in files of clubs that use trainings (see TRAINING_TYPE_HEADINGS)
 SETTINGS_SHEET = "Einstellungen"
 LOG_SHEET = "Änderungsprotokoll"
 INFO_SHEET = "Info"
@@ -62,7 +63,10 @@ MEMBER_COLUMNS = [
            MILITARY_FIELDS),
 ]
 
+# sheets with entries of the members (model.functions): nr, name, what, two dates, note
 FUNCTION_HEADINGS = ["Nr", "Mitglied", "Funktion", "von", "bis", "Bemerkung"]
+TRAINING_HEADINGS = ["Nr", "Mitglied", "Schulung", "absolviert am", "gültig bis", "Bemerkung"]
+ENTRY_HEADINGS = {FUNCTIONS_SHEET: FUNCTION_HEADINGS, TRAININGS_SHEET: TRAINING_HEADINGS}
 LOG_HEADINGS = ["Zeitpunkt", "Bearbeiter", "Nr", "Mitglied", "Aktion", "Feld", "alt", "neu"]
 
 # settings sheet: small lists next to each other, each with a fixed heading in row 1
@@ -70,6 +74,10 @@ OCCASION_HEADINGS = ["Anlass", "Jahre", "Geschenk/Maßnahme", "Bemerkung"]   # c
 BIRTHDAY, HONOR = "Geburtstag", "Jubiläum"
 VALUE_LISTS = [("Abteilungen", "F"), ("Beitragsklassen", "G"), ("Funktionen", "H")]   # defined name = heading
 GENERAL_HEADINGS = ["Einstellung", "Wert"]   # columns J-K
+# the trainings of the club: added (usually M-P) with the sheet "Schulungen" when the first one is entered in the app
+TRAINING_TYPE_HEADINGS = ["Schulung", "Wiederholen alle (Jahre)", "Erinnern (Monate vorher)", "Für Ämter"]
+TRAINING_TYPES_COLUMN = 13
+TRAINING_REMINDER = 12   # months before a training expires, if the club enters nothing else
 CLUB_NAME = "Vereinsname"
 DELETE_AFTER = "Löschfrist in Jahren"
 REMINDER_DAYS = "Erinnerung (Tage vorher)"

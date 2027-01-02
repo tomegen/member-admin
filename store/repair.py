@@ -2,10 +2,11 @@ from openpyxl.utils import get_column_letter, quote_sheetname
 from openpyxl.workbook.defined_name import DefinedName
 
 from logic.template import (LIST_ROWS, ROWS, add_check, check_for, write_functions_sheet, write_info_keys,
-                            write_info_sheet, write_log_sheet, write_settings_sheet)
+                            write_info_sheet, write_log_sheet, write_settings_sheet, write_trainings_sheet)
 from model import schema
-from model.club_file import read_info
-from model.club_settings import read_settings
+from model.club_file import heading_columns, read_info, sheet_rows
+from model.club_settings import SETTINGS_COLUMNS, read_settings
+from model.columns import normalize
 from store.sheet import last_used_row
 
 # Excel on phones, Google Sheets and LibreOffice sometimes drop dropdowns, checks or names. Before every save the
@@ -30,10 +31,28 @@ def repair(book, member_sheet):
             write_info_keys(sheet, last_used_row(sheet) + 2, missing)
 
     for name, letter in schema.VALUE_LISTS:
-        if name not in book.defined_names:
-            reference = (quote_sheetname(schema.SETTINGS_SHEET) + "!$" + letter + "$2:$" + letter + "$" +
-                         str(LIST_ROWS + 1))
-            book.defined_names[name] = DefinedName(name, attr_text=reference)
+        add_list_name(book, name, letter)
+    repair_trainings(book)
+
+
+# the name of a list in the settings sheet, used by the dropdowns
+def add_list_name(book, name, letter):
+    if name not in book.defined_names:
+        reference = quote_sheetname(schema.SETTINGS_SHEET) + "!$" + letter + "$2:$" + letter + "$" + str(LIST_ROWS + 1)
+        book.defined_names[name] = DefinedName(name, attr_text=reference)
+
+
+# the sheet "Schulungen" and its dropdown, only for clubs that have entered trainings in their settings
+def repair_trainings(book):
+    if not read_settings(book)[0].trainings:
+        return
+    if schema.TRAININGS_SHEET not in book.sheetnames:
+        shown = book.active   # the sheet that opens first stays the same, although the others move
+        write_trainings_sheet(book.create_sheet(schema.TRAININGS_SHEET, book.sheetnames.index(schema.FUNCTIONS_SHEET) + 1))
+        book.active = shown
+    rows = sheet_rows(book[schema.SETTINGS_SHEET], SETTINGS_COLUMNS)
+    column = heading_columns(rows[0])[normalize(schema.TRAINING_TYPE_HEADINGS[0])]
+    add_list_name(book, schema.TRAININGS_SHEET, get_column_letter(column))
 
 
 # the columns the club uses (optional ones as in its settings) and their checks

@@ -70,6 +70,13 @@ gefundenen Überschriften (wie heute).
 Nr. „Mitglied“ (Name, Vorname) schreibt die App zur Lesbarkeit als Text dazu. Bei Handeinträgen ohne Nr ordnet die
 App über einen eindeutigen Namen zu, sonst Hinweis in der Datenprüfung.
 
+### Blatt „Schulungen“ (seit 0.5, nur bei Vereinen, die Schulungen nutzen)
+
+`Nr | Mitglied | Schulung | absolviert am | gültig bis | Bemerkung`, gleicher Aufbau und gleiche Regeln wie „Funktionen“
+(`schema.ENTRY_HEADINGS`). „gültig bis“ leer = „absolviert am“ + Frist der Schulung. Jede Wiederholung ist eine neue
+Zeile, es zählt die am längsten gültige. Das Blatt, sein Dropdown (definierter Name `Schulungen`) und die Spalten M–P im
+Blatt „Einstellungen“ entstehen erst mit der ersten angelegten Schulung. Schema-Version bleibt 1.
+
 ### Blatt „Einstellungen“ (pro Verein, ersetzt QSettings für Vereinsdaten)
 
 Mehrere kleine Listen nebeneinander, jede mit fester Überschrift in Zeile 1, die nach unten wächst (am Handy:
@@ -82,6 +89,7 @@ in die nächste leere Zelle tippen):
 | G | Beitragsklassen |
 | H | Funktionen |
 | J–K | **Allgemein** (Einstellung · Wert): Vereinsname, Löschfrist in Jahren (leer/„nie“ = nie), Erinnerung (Tage vorher, ICS), Passive zählen bei Geburtstagen / bei Ehrungen / in der Statistik (je ja/nein, Standard ja) |
+| M–P | **Schulungen** (seit 0.5, nur bei Bedarf; rechts neben eigenen Spalten): Schulung · Wiederholen alle (Jahre, „nie“ = einmalig) · Erinnern (Monate vorher, leer = 12) · Für Ämter (mit Komma getrennt, wie in der Liste „Funktionen“) |
 
 Fehlt ein Anlass-Typ ganz, gelten die Standardwerte aus `config.ini` bzw. `DEFAULTS` (wie heute). Ausdrücklich
 keine Geburtstage feiern = eine Zeile „Geburtstag | keine“. Die Dropdowns im Blatt „Mitglieder“ verweisen über

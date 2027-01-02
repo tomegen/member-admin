@@ -3,7 +3,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QTableWidget, QTabWidget, QVBoxLayout, QWidget)
 
 from model import schema
-from model.club_settings import ClubSettings, Occasion
+from model.club_settings import ClubSettings, Occasion, TrainingType, split_offices, unknown_offices
+from model.columns import normalize
 from ui.theme import muted
 
 KINDS = [schema.BIRTHDAY, schema.HONOR]
@@ -56,6 +57,7 @@ class ClubSettingsDialog(QDialog):
         self.tabs.addTab(self.build_lists(), "Auswahllisten")
         self.tabs.addTab(self.build_general(), "Allgemein")
         self.tabs.addTab(self.build_fields(), "Zusatzfelder")
+        self.tabs.addTab(self.build_trainings(), schema.TRAININGS_SHEET)
         layout.addWidget(self.tabs, stretch=1)
 
         self.error_label = QLabel()
@@ -205,6 +207,84 @@ class ClubSettingsDialog(QDialog):
         layout.addStretch()
         return page
 
+    # --- trainings that have to be repeated, e.g. of the shooting supervisor ------------------------------------
+
+    def build_trainings(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(muted("Schulungen, die der Verein im Blick behalten will, z. B. für den Schießwart. Gemachte "
+                               "Schulungen tragen Sie beim Mitglied ein; die App erinnert auf der Übersicht, bevor sie "
+                               "ablaufen. Mit einem Amt (mehrere mit Komma trennen) erinnert sie nur, solange jemand das "
+                               "Amt hat, und meldet auch, wenn die Schulung ganz fehlt."))
+        self.training_table = QTableWidget(0, 4)
+        self.training_table.setHorizontalHeaderLabels(["Schulung", "Wiederholen alle", "Erinnern", "Für Ämter"])
+        self.training_table.verticalHeader().setVisible(False)
+        self.training_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.training_table.horizontalHeader().setStretchLastSection(True)
+        for column, width in enumerate((220, 130, 190)):
+            self.training_table.setColumnWidth(column, width)
+        layout.addWidget(self.training_table, stretch=1)
+        for kind in self.base.trainings:
+            self.add_training_row(kind)
+
+        row = QHBoxLayout()
+        add_button = QPushButton("Schulung hinzufügen")
+        add_button.clicked.connect(lambda: self.add_training_row(TrainingType("", 5, schema.TRAINING_REMINDER, ())))
+        remove_button = QPushButton("Markierte Schulung entfernen")
+        remove_button.clicked.connect(self.remove_training_rows)
+        row.addWidget(add_button)
+        row.addWidget(remove_button)
+        row.addStretch()
+        layout.addLayout(row)
+        return page
+
+    def add_training_row(self, kind):
+        row = self.training_table.rowCount()
+        self.training_table.insertRow(row)
+        name = QLineEdit(kind.name)
+        name.setPlaceholderText("z. B. Schießwart-Schulung")
+        years = QSpinBox()
+        years.setRange(0, 50)
+        years.setSpecialValueText("nie")
+        years.setSuffix(" Jahre")
+        years.setValue(kind.years or 0)
+        months = QSpinBox()
+        months.setRange(0, 60)
+        months.setSpecialValueText("erst am letzten Tag")
+        months.setSuffix(" Monate vorher")
+        months.setValue(kind.months)
+        offices = QLineEdit(", ".join(kind.offices))
+        offices.setPlaceholderText("z. B. Schießwart")
+        for column, widget in enumerate((name, years, months, offices)):
+            self.training_table.setCellWidget(row, column, widget)
+
+    def remove_training_rows(self):
+        for row in sorted({index.row() for index in self.training_table.selectedIndexes()}, reverse=True):
+            self.training_table.removeRow(row)
+
+    def trainings(self):
+        found = []
+        for row in range(self.training_table.rowCount()):
+            name, years, months, offices = (self.training_table.cellWidget(row, column) for column in range(4))
+            found.append(TrainingType(name.text().strip(), years.value() or None, months.value(),
+                                      split_offices(offices.text())))
+        return found
+
+    # why the trainings cannot be saved, or None
+    def training_problem(self):
+        seen, functions = set(), self.lists()["Funktionen"]
+        for kind in self.trainings():
+            if not normalize(kind.name):
+                return "Bei einer Schulung fehlt die Bezeichnung."
+            if normalize(kind.name) in seen:
+                return "Schulung „" + kind.name + "“ steht doppelt in der Liste."
+            seen.add(normalize(kind.name))
+            unknown = unknown_offices(kind.offices, functions)
+            if unknown:
+                return ("Das Amt „" + unknown[0] + "“ gibt es nicht. Bitte so schreiben wie unter „Auswahllisten“ bei "
+                        "„Funktionen“ oder dort ergänzen.")
+        return None
+
     def general(self):
         general = dict(self.base.general)
         general[schema.CLUB_NAME] = self.club_edit.text().strip()
@@ -229,9 +309,14 @@ class ClubSettingsDialog(QDialog):
             self.tabs.setCurrentIndex(2)
             self.error_label.setText("Bitte Ihren Namen für das Änderungsprotokoll eintragen.")
             return
+        message = self.training_problem()
+        if message and self.trainings() != self.base.trainings:
+            self.tabs.setCurrentIndex(self.tabs.count() - 1)
+            self.error_label.setText(message)
+            return
         # unchanged defaults are not written into the file: they stay defaults
         if without_notes(occasions) == without_notes(self.effective):
             occasions = self.base.occasions
-        self.settings = ClubSettings(occasions, self.lists(), self.general())
+        self.settings = ClubSettings(occasions, self.lists(), self.general(), self.trainings())
         self.editor_name = self.editor_edit.text().strip()
         super().accept()

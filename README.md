@@ -37,7 +37,8 @@ Die Datei `config.ini` neben dem Programm (Windows) ist **optional** (nur für F
    - **Bisherige Liste aus Excel oder einem anderen Programm?** Einfach öffnen: Der **Import-Assistent** übernimmt sie
      in eine neue Datei im Format des Programms (siehe unten). Die bisherige Liste bleibt unverändert.
 2. Oben das **Auswertungsjahr** prüfen. Ab Oktober schlägt das Programm automatisch das nächste Jahr vor.
-3. Auf der **Übersicht** steht unter „Demnächst“, wer in den nächsten 30 Tagen Geburtstag oder Jubiläum hat.
+3. Auf der **Übersicht** steht unter „Demnächst“, wer in den nächsten 30 Tagen Geburtstag oder Jubiläum hat. Ganz oben
+   erinnert sie an Schulungen, die bald ablaufen (siehe unten).
 4. Im Tab **Mitglieder** suchen, neue Mitglieder anlegen, bearbeiten (Doppelklick) und **Austritte erfassen**.
    Gespeichert wird direkt in der Mitgliederliste.
 5. Im Tab **Geburtstage** oder **Ehrungen** sehen Sie sofort die Treffer, mit dem Geschenk, das der Verein dafür
@@ -59,14 +60,24 @@ das Programm liest Änderungen automatisch neu ein.
 |---|---|
 | **Mitglieder** | eine Zeile pro Person. Blau = Pflicht: Name, Vorname, Geschlecht, Geburtstag, Eintritt, Status. Dazu Nr, Austritt am/-grund, Abteilung, Beitragsklasse, Anschrift, Telefon, Mobil, E-Mail, IBAN, Mandatsreferenz, Bemerkung. |
 | **Funktionen** | Ämter mit Nr des Mitglieds, Funktion, von, bis |
-| **Einstellungen** | welche Geburtstage und Jubiläen gefeiert werden und mit welchem Geschenk; Auswahllisten (Abteilungen, Beitragsklassen, Funktionen); Vereinsname, Löschfrist, Kalender-Erinnerung, ob passive Mitglieder mitzählen |
+| **Schulungen** | nur bei Vereinen, die Schulungen nutzen: Nr des Mitglieds, Schulung, absolviert am, gültig bis |
+| **Einstellungen** | welche Geburtstage und Jubiläen gefeiert werden und mit welchem Geschenk; Auswahllisten (Abteilungen, Beitragsklassen, Funktionen); Vereinsname, Löschfrist, Kalender-Erinnerung, ob passive Mitglieder mitzählen; Schulungen mit Frist und Ämtern |
 | **Änderungsprotokoll** | wer wann was im Programm geändert hat (Änderungen direkt in Excel stehen hier nicht) |
 | **Info** | Kurzanleitung für die Pflege von Hand; nicht löschen |
 
 **Zusatzfelder:** Unter **Einstellungen → Zusatzfelder** schaltet der Verein weitere Felder ein: *Ehrenmitglied* und
-*Fördermitglied* (auch als Filter im Tab „Mitglieder“) sowie für Krieger- und Soldatenvereine *Geburtsort, alte
+*Fördermitglied* (auch als Filter im Tab „Mitglieder“; die Übersicht zeigt die Zahl der Ehrenmitglieder) sowie für Krieger- und Soldatenvereine *Geburtsort, alte
 Mitgliedsnummer, Wehrdienst, Einheit, Dienstgrad, Kriegsteilnahme, Einsätze, Orden und Auszeichnungen*. Erst dann
 entstehen die Spalten in der Datei. Beim Ausschalten werden sie nur ausgeblendet.
+
+**Schulungen:** Unter **Einstellungen → Schulungen** legt der Verein fest, welche Schulungen er im Blick behalten will, z. B.
+„Schießwart-Schulung, alle 5 Jahre, 12 Monate vorher erinnern, für das Amt Schießwart“. Das Amt muss so heißen wie in der
+Auswahlliste „Funktionen“. Danach gibt es beim Mitglied (Doppelklick) den Reiter **Schulungen**: Schulung und Datum
+eintragen, „gültig bis“ rechnet das Programm aus; steht auf dem Zeugnis ein anderes Datum, ändern Sie es. Eine
+Wiederholung kommt als neue Zeile dazu, es zählt die am längsten gültige. Die **Übersicht** zeigt beim Öffnen der Liste
+ganz oben, was zu tun ist: *läuft bald ab* (orange), *abgelaufen* oder *fehlt* (rot). Mit einem Amt erinnert das Programm
+nur, solange jemand dieses Amt hat; ohne Amt bei allen Mitgliedern, die die Schulung eingetragen haben. Der Tab
+**Schulungen** zeigt alle auf einen Blick.
 
 **Anträge und Urkunden:** Beim Mitglied (Doppelklick) zeigt der Reiter **Anträge** eingescannte Mitgliedsanträge und
 andere Dateien mit Vorschau; hinzufügen per Knopf oder Hineinziehen. Sie liegen im Ordner **`Anträge`** neben der
