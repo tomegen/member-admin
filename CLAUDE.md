@@ -114,7 +114,7 @@ Ehrung n analog mit „Eintritt“.
 - **Release 0.1.0 veröffentlicht (2026-11-17)** über den Workflow (alle Jobs grün, inkl. stiller Installation + Smoke-Test unter Windows und Smoke-Test aus dem DMG).
   Download-Seite live: https://tomegen.github.io/member-admin/ (GitHub Pages aus `main` / `/docs`); `releases/latest/download/…`-Links geprüft (HTTP 200).
   Noch nicht von Hand auf einem echten Windows-PC installiert; Windows-Screenshots aus CI sehen sauber aus (Tabellenköpfe etwas kleiner als auf dem Mac).
-- **0.5.0 (2027-01-02) lokal fertig, noch nicht veröffentlicht** (Ehrenmitglieder auf der Übersicht, Schulungen); 0.4.0 gibt es nicht (Wunsch Thomas). Release erst nach seinem OK, dann hier und in `Release_Notes.md` das Datum anpassen.
+- **Release 0.5.0 (2027-01-02):** Ehrenmitglieder auf der Übersicht, Schulungen mit Erinnerung; 0.4.0 gibt es nicht (Wunsch Thomas). Workflow grün, Download-Links geprüft; noch nicht von Hand auf einem Windows-PC getestet.
 - Windows lokal testen (Docker/VM): **laut Thomas nicht nötig** (Mac-Docker kann keine Windows-Container); Windows-Prüfung über CI.
 - **Release 0.2.1 (2026-11-22):** unbekannte Daten blockieren den Import nicht mehr, Vornamenliste erweitert (Test mit echter Liste).
 - **Release 0.2.0 (2026-11-22)** auf Wunsch von Thomas **vor** der Prüfliste von Hand veröffentlicht (Standardformat, Pflege, Import, Abgleich, Löschfrist; AP 1–8 in `PLAN_DATA_STORAGE.md`). Thomas testet danach die offizielle Mac-Version mit einer echten Liste. Prüfliste (Excel Win/Mac/mobil, Google Tabellen, LibreOffice, echte Konfliktkopie, Windows-PC) aus `PLAN_DATA_STORAGE.md` Abschnitt 7 ist **noch offen**; Fehler daraus → 0.2.x.
